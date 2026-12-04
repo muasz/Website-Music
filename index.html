@@ -412,14 +412,18 @@
                 <div class="eq-presets" id="eqPresetsList">
                   <button type="button" class="cat-pill active pixel-text eq-preset-btn" data-preset="flat">Flat</button>
                   <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="bass">Bass Boost</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="extrabass">Extra Bass</button>
                   <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="warm">Warm Vinyl</button>
                   <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="vocal">Vocal</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="acoustic">Acoustic</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="pop">Pop</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="lofi">Lo-Fi</button>
                 </div>
 
                 <div class="eq-bands">
                   <div class="eq-band-row">
                     <label class="pixel-text eq-band-label" for="eqBassSlider">BASS</label>
-                    <input type="range" id="eqBassSlider" min="-12" max="12" step="1" value="0">
+                    <input type="range" id="eqBassSlider" min="-12" max="18" step="1" value="0">
                     <span class="mono-text eq-band-val" id="eqBassVal">0 dB</span>
                   </div>
                   <div class="eq-band-row">
@@ -439,7 +443,15 @@
                   </div>
                 </div>
 
-                <p class="eq-note">EQ applies to local audio &amp; synth; Pitch applies to all tracks including YouTube.</p>
+                <div class="eq-presets" id="pitchPresetsList">
+                  <button type="button" class="cat-pill pixel-text pitch-preset-btn" data-rate="0.85">Deep 0.85x</button>
+                  <button type="button" class="cat-pill pixel-text pitch-preset-btn" data-rate="0.92">Slowed 0.92x</button>
+                  <button type="button" class="cat-pill active pixel-text pitch-preset-btn" data-rate="1.00">Normal 1.00x</button>
+                  <button type="button" class="cat-pill pixel-text pitch-preset-btn" data-rate="1.08">Upbeat 1.08x</button>
+                  <button type="button" class="cat-pill pixel-text pitch-preset-btn" data-rate="1.16">Fast 1.16x</button>
+                </div>
+
+                <p class="eq-note">EQ applies to local audio files &amp; synth (over localhost/https); Pitch templates apply to all tracks including YouTube.</p>
               </div>
             </div>
 

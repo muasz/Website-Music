@@ -70,6 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const eqMidVal = document.getElementById('eqMidVal');
   const eqTrebleVal = document.getElementById('eqTrebleVal');
   const eqPitchVal = document.getElementById('eqPitchVal');
+  const pitchPresetsList = document.getElementById('pitchPresetsList');
   const libraryPanelTitle = document.getElementById('libraryPanelTitle');
   const libraryTrackActions = document.getElementById('libraryTrackActions');
   const fetchLyricsBtn = document.getElementById('fetchLyricsBtn');
@@ -696,6 +697,12 @@ document.addEventListener('DOMContentLoaded', () => {
     pitchSlider.value = clampedRate.toFixed(2);
     if (eqPitchSlider) eqPitchSlider.value = clampedRate.toFixed(2);
     if (eqPitchVal) eqPitchVal.textContent = `${clampedRate.toFixed(2)}x`;
+    if (pitchPresetsList) {
+      pitchPresetsList.querySelectorAll('.pitch-preset-btn').forEach(btn => {
+        const btnRate = parseFloat(btn.dataset.rate);
+        btn.classList.toggle('active', Math.abs(btnRate - clampedRate) < 0.005);
+      });
+    }
 
     engine.setPlaybackRate(clampedRate);
     syncYtSettings();
@@ -2094,9 +2101,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   const EQ_PRESETS = {
     flat: { bass: 0, mid: 0, treble: 0 },
-    bass: { bass: 7, mid: -1, treble: 2 },
+    bass: { bass: 8, mid: -1, treble: 2 },
+    extrabass: { bass: 15, mid: -2, treble: 2 },
     warm: { bass: 4, mid: 2, treble: -3 },
-    vocal: { bass: -2, mid: 5, treble: 3 }
+    vocal: { bass: -2, mid: 5, treble: 3 },
+    acoustic: { bass: 3, mid: 2, treble: 4 },
+    pop: { bass: 4, mid: -1, treble: 5 },
+    lofi: { bass: 5, mid: 1, treble: -6 }
   };
 
   function updateEqSliderLabels(bass, mid, treble) {
@@ -2150,6 +2161,16 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.classList.add('active');
       applyEqBandValues(preset.bass, preset.mid, preset.treble);
       showToast(`EQ Preset: ${btn.textContent}`);
+    });
+  }
+
+  if (pitchPresetsList) {
+    pitchPresetsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pitch-preset-btn');
+      if (!btn) return;
+      const rate = parseFloat(btn.dataset.rate);
+      if (!Number.isFinite(rate)) return;
+      applyPitchRate(rate, true);
     });
   }
 

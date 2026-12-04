@@ -924,7 +924,8 @@ class RetroAudioEngine {
   }
 
   setEqualizerBand(band, dbValue) {
-    const clamped = Math.max(-12, Math.min(12, parseFloat(dbValue) || 0));
+    const maxDb = band === 'bass' ? 18 : 12;
+    const clamped = Math.max(-12, Math.min(maxDb, parseFloat(dbValue) || 0));
     this.eqGains[band] = clamped;
     const filterMap = {
       bass: this.bassFilter,
