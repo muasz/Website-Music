@@ -325,32 +325,79 @@
             </div>
           </section>
 
-          <!-- RIGHT COLUMN: Categories, Album Cards Carousel, & Favorite Playlists -->
+          <!-- RIGHT COLUMN: Home (Lyrics) / Tracks (Categories & Cards), & Favorite Playlists -->
           <section class="explore-column">
-            
-            <!-- Music Categories Header -->
-            <div class="section-header">
-              <h2 class="pixel-text section-title">Music<br>Categories</h2>
-              <div class="track-add-actions">
-                <input id="trackFileInput" class="track-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.webm" multiple>
-                <label class="view-all-link pixel-text add-track-btn" id="addTrackBtn" for="trackFileInput">+ Add files</label>
-                <button class="view-all-link pixel-text youtube-add-btn" id="addYoutubeTrackBtn" type="button">+ YouTube link</button>
-                <button class="view-all-link pixel-text clear-tracks-btn" id="clearAllTracksBtn" type="button">Clear all</button>
+
+            <!-- HOME VIEW: Lyrics Panel (right next to the turntable) -->
+            <div class="right-panel" id="homeLyricsPanel">
+              <div class="section-header">
+                <h2 class="pixel-text section-title">Song<br>Lyrics</h2>
+                <div class="track-add-actions">
+                  <button class="view-all-link pixel-text add-track-btn" id="fetchLyricsBtn" type="button">Auto-fetch</button>
+                  <button class="view-all-link pixel-text add-track-btn" id="tapSyncBtn" type="button">Tap sync</button>
+                  <button class="view-all-link pixel-text youtube-add-btn" id="editLyricsBtn" type="button">+ Edit lyrics</button>
+                </div>
+              </div>
+
+              <div class="lyrics-card">
+                <div class="lyrics-meta-bar">
+                  <div class="lyrics-track-meta" id="lyricsTrackMeta">No song selected</div>
+                  <span class="lyric-mode-badge hidden" id="lyricModeBadge">EST</span>
+                  <div class="lyrics-sync-controls" id="lyricsSyncControls" title="Adjust lyric timing if ahead or behind">
+                    <button type="button" class="lyric-sync-btn" id="lyricSyncMinus5Btn" title="Lyrics earlier (-5s)">-5s</button>
+                    <button type="button" class="lyric-sync-btn" id="lyricSyncMinusBtn" title="Lyrics earlier (-1s)">-1s</button>
+                    <button type="button" class="lyric-sync-offset" id="lyricSyncOffsetLabel" title="Click to reset offset to 0s">0s</button>
+                    <button type="button" class="lyric-sync-btn" id="lyricSyncPlusBtn" title="Delay lyrics (+1s)">+1s</button>
+                    <button type="button" class="lyric-sync-btn" id="lyricSyncPlus5Btn" title="Delay lyrics (+5s)">+5s</button>
+                  </div>
+                </div>
+                <div class="tap-sync-bar hidden" id="tapSyncBar">
+                  <span class="tap-sync-hint" id="tapSyncHint">Tap Mark (or Space) on each line</span>
+                  <div class="tap-sync-actions">
+                    <button type="button" class="lyric-sync-btn tap-mark-btn" id="tapSyncMarkBtn">Mark line</button>
+                    <button type="button" class="lyric-sync-btn" id="tapSyncDoneBtn">Done</button>
+                  </div>
+                </div>
+                <div class="lyrics-display" id="lyricsDisplay">
+                  <p class="lyrics-placeholder">Select or play a song to view its lyrics, or click <strong>+ Edit lyrics</strong> to paste your own.</p>
+                </div>
+
+                <div class="lyrics-editor-wrap hidden" id="lyricsEditorWrap">
+                  <textarea id="lyricsTextarea" rows="8" placeholder="Paste or type song lyrics here... (Supports [mm:ss] LRC timestamps too)"></textarea>
+                  <div class="lyrics-editor-actions">
+                    <button type="button" class="youtube-dialog-cancel" id="cancelLyricsBtn">Cancel</button>
+                    <button type="button" class="youtube-dialog-submit" id="saveLyricsBtn">Save lyrics</button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- Categories Horizontal Pills -->
-            <div class="category-pills" id="categoryPillsList">
-              <button class="cat-pill active pixel-text" data-category="all">All</button>
-              <button class="cat-pill pixel-text" data-category="classic">Classic</button>
-              <button class="cat-pill pixel-text" data-category="90s">90s</button>
-              <button class="cat-pill pixel-text" data-category="new">New</button>
-              <button class="cat-pill pixel-text" data-category="instrumental">Instrumental</button>
-              <button class="cat-pill pixel-text" data-category="modern">Modern pop</button>
-            </div>
+            <!-- TRACKS VIEW: Music Categories & Album Cards -->
+            <div class="right-panel hidden" id="tracksLibraryPanel">
+              <!-- Music Categories Header -->
+              <div class="section-header">
+                <h2 class="pixel-text section-title">Music<br>Categories</h2>
+                <div class="track-add-actions">
+                  <input id="trackFileInput" class="track-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.webm" multiple>
+                  <label class="view-all-link pixel-text add-track-btn" id="addTrackBtn" for="trackFileInput">+ Add files</label>
+                  <button class="view-all-link pixel-text youtube-add-btn" id="addYoutubeTrackBtn" type="button">+ YouTube link</button>
+                  <button class="view-all-link pixel-text clear-tracks-btn" id="clearAllTracksBtn" type="button">Clear all</button>
+                </div>
+              </div>
 
-            <!-- Album Cards Row / Carousel -->
-            <div class="album-cards-row" id="albumCardsRow" role="region" aria-label="Album tracks" tabindex="0"></div>
+              <!-- Categories Horizontal Pills -->
+              <div class="category-pills" id="categoryPillsList">
+                <button class="cat-pill active pixel-text" data-category="all">All</button>
+                <button class="cat-pill pixel-text" data-category="classic">Classic</button>
+                <button class="cat-pill pixel-text" data-category="90s">90s</button>
+                <button class="cat-pill pixel-text" data-category="new">New</button>
+                <button class="cat-pill pixel-text" data-category="instrumental">Instrumental</button>
+                <button class="cat-pill pixel-text" data-category="modern">Modern pop</button>
+              </div>
+
+              <!-- Album Cards Row / Carousel -->
+              <div class="album-cards-row" id="albumCardsRow" role="region" aria-label="Album tracks" tabindex="0"></div>
+            </div>
 
             <!-- Favorite Playlists Section -->
             <div class="playlists-section">

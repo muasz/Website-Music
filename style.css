@@ -1562,6 +1562,231 @@ body {
   transform: translateY(-1px);
 }
 
+.right-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.lyrics-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1.5px solid #9ea3aa;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 4px 12px rgba(0, 0, 0, 0.06);
+  min-height: 290px;
+  max-height: 330px;
+}
+
+.lyrics-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #aeb3bc;
+}
+
+.lyrics-track-meta {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: #4f545c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
+}
+
+.lyrics-sync-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.lyric-mode-badge {
+  padding: 2px 6px;
+  border: 1px solid #747982;
+  border-radius: 999px;
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  color: #2b2e34;
+  flex-shrink: 0;
+}
+
+.lyric-mode-badge.is-synced {
+  background: #111215;
+  color: #ffffff;
+  border-color: #111215;
+}
+
+.lyric-sync-btn {
+  border: 1px solid #8e939c;
+  background: transparent;
+  color: #121316;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.lyric-sync-btn:hover {
+  background: #111215;
+  color: #ffffff;
+  border-color: #111215;
+}
+
+.lyric-sync-offset {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #2b2e34;
+  min-width: 28px;
+  text-align: center;
+}
+
+.tap-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(13, 14, 16, 0.08);
+  border: 1px solid #8e939c;
+}
+
+.tap-sync-hint {
+  font-family: var(--font-pixel);
+  font-size: 8.5px;
+  color: #121316;
+  line-height: 1.4;
+}
+
+.tap-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tap-mark-btn {
+  background: #111215;
+  color: #ffffff;
+  border-color: #111215;
+}
+
+.lyrics-display {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 6px;
+}
+
+.lyrics-display::-webkit-scrollbar {
+  width: 6px;
+}
+
+.lyrics-display::-webkit-scrollbar-thumb {
+  background: #a4a9b1;
+  border-radius: 999px;
+}
+
+.lyrics-line {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b7079;
+  padding: 4px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.lyrics-line.synced-line {
+  cursor: pointer;
+}
+
+.lyrics-line.synced-line:hover {
+  color: #121316;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.lyrics-line.passed {
+  color: #8c919b;
+  opacity: 0.65;
+}
+
+.lyrics-line.active {
+  color: #0b0c0e;
+  font-weight: 700;
+  background: rgba(13, 14, 16, 0.08);
+  border-left-color: #0b0c0e;
+  transform: translateX(3px);
+  opacity: 1;
+}
+
+.lyrics-placeholder {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #636770;
+  margin: auto 0;
+  text-align: center;
+  padding: 16px 8px;
+}
+
+.lyrics-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.lyrics-editor-wrap textarea {
+  width: 100%;
+  flex: 1;
+  min-height: 170px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid #9297a0;
+  border-radius: 12px;
+  background: #f4f5f6;
+  color: #111215;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lyrics-editor-wrap textarea:focus-visible {
+  outline: 2px solid #121316;
+  outline-offset: 2px;
+}
+
+.lyrics-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.lyrics-editor-actions button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #777c84;
+  border-radius: 9px;
+  font: 600 12.5px var(--font-sans);
+  cursor: pointer;
+}
+
 /* ==========================================================================
    FAVORITE PLAYLISTS SECTION
    ========================================================================== */

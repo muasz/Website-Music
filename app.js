@@ -56,6 +56,27 @@ document.addEventListener('DOMContentLoaded', () => {
   const soundFxToggle = document.getElementById('soundFxToggle');
   const volumeSlider = document.getElementById('volumeSlider');
 
+  const homeLyricsPanel = document.getElementById('homeLyricsPanel');
+  const tracksLibraryPanel = document.getElementById('tracksLibraryPanel');
+  const fetchLyricsBtn = document.getElementById('fetchLyricsBtn');
+  const tapSyncBtn = document.getElementById('tapSyncBtn');
+  const editLyricsBtn = document.getElementById('editLyricsBtn');
+  const tapSyncBar = document.getElementById('tapSyncBar');
+  const tapSyncHint = document.getElementById('tapSyncHint');
+  const tapSyncMarkBtn = document.getElementById('tapSyncMarkBtn');
+  const tapSyncDoneBtn = document.getElementById('tapSyncDoneBtn');
+  const lyricsTrackMeta = document.getElementById('lyricsTrackMeta');
+  const lyricModeBadge = document.getElementById('lyricModeBadge');
+  const lyricSyncMinus5Btn = document.getElementById('lyricSyncMinus5Btn');
+  const lyricSyncMinusBtn = document.getElementById('lyricSyncMinusBtn');
+  const lyricSyncPlusBtn = document.getElementById('lyricSyncPlusBtn');
+  const lyricSyncPlus5Btn = document.getElementById('lyricSyncPlus5Btn');
+  const lyricSyncOffsetLabel = document.getElementById('lyricSyncOffsetLabel');
+  const lyricsDisplay = document.getElementById('lyricsDisplay');
+  const lyricsEditorWrap = document.getElementById('lyricsEditorWrap');
+  const lyricsTextarea = document.getElementById('lyricsTextarea');
+  const cancelLyricsBtn = document.getElementById('cancelLyricsBtn');
+  const saveLyricsBtn = document.getElementById('saveLyricsBtn');
   const categoryPillsList = document.getElementById('categoryPillsList');
   const getCategoryPills = () => categoryPillsList.querySelectorAll('.cat-pill');
   const albumCardsRow = document.getElementById('albumCardsRow');
@@ -189,6 +210,10 @@ document.addEventListener('DOMContentLoaded', () => {
         bar.classList.remove('played');
       }
     });
+
+    if (typeof syncActiveLyricLine === 'function') {
+      syncActiveLyricLine(current);
+    }
   }
 
   // Live dynamic audio frequency visualization
@@ -383,20 +408,27 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /** Poll the YT player for current time and feed it into the engine so the
-   *  waveform progress bar stays in sync. */
+   *  waveform progress bar and lyric tracing stay in sync. */
   function startYtTimeSync() {
     stopYtTimeSync();
     _ytTimeInterval = setInterval(() => {
-      if (_ytPlayer && typeof _ytPlayer.getCurrentTime === 'function') {
-        engine.trackTime = _ytPlayer.getCurrentTime() || 0;
-        const dur = _ytPlayer.getDuration();
-        if (dur > 0) {
-          engine.trackDuration = dur;
-          const t = engine.getCurrentTrack();
-          if (t) t.duration = dur;
-        }
+      if (!_ytPlayer || typeof _ytPlayer.getCurrentTime !== 'function') return;
+      const state = typeof _ytPlayer.getPlayerState === 'function' ? _ytPlayer.getPlayerState() : -1;
+      // Only sync time while actively playing (1) or paused (2) on the current video
+      if (state !== 1 && state !== 2) return;
+      const loadedVideoId = typeof _ytPlayer.getVideoData === 'function'
+        ? _ytPlayer.getVideoData()?.video_id
+        : _ytCurrentVideoId;
+      if (loadedVideoId && _ytCurrentVideoId && loadedVideoId !== _ytCurrentVideoId) return;
+
+      engine.trackTime = _ytPlayer.getCurrentTime() || 0;
+      const dur = _ytPlayer.getDuration();
+      if (dur > 0) {
+        engine.trackDuration = dur;
+        const t = engine.getCurrentTrack();
+        if (t) t.duration = dur;
       }
-    }, 500);
+    }, 250);
   }
 
   function stopYtTimeSync() {
@@ -506,6 +538,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (_ytPlayer && _ytInstanceReady && typeof _ytPlayer.pauseVideo === 'function') {
       _ytPlayer.pauseVideo();
     }
+    if (typeof renderEmptyLyricsState === 'function') {
+      renderEmptyLyricsState();
+    }
     updateProgressUI();
   }
 
@@ -520,6 +555,10 @@ document.addEventListener('DOMContentLoaded', () => {
     currentTrackGenre.textContent = track.genre;
     likeCount.textContent = track.likes;
     labelCode.textContent = `LP-${Math.floor(100 + Math.random() * 899)}`;
+
+    if (typeof loadLyricsForTrack === 'function') {
+      loadLyricsForTrack(track);
+    }
 
     const isYoutubeTrack = Boolean(track.youtubeVideoId);
     // Always show the turntable — never switch to YouTube video layout
@@ -1381,10 +1420,587 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ==========================================================================
+  // LYRICS ENGINE (Auto-fetch + Local Editor + LRC Sync)
+  // ==========================================================================
+  const LYRICS_STORAGE_KEY = 'music2d-lyrics';
+  const LYRICS_OFFSET_STORAGE_KEY = 'music2d-lyrics-offsets';
+  let savedLyricsMap = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(LYRICS_STORAGE_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  })();
+  let savedLyricsOffsets = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(LYRICS_OFFSET_STORAGE_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  })();
+  let currentSyncedLyrics = [];
+  let currentLyricsDuration = 0;
+  let currentLyricsRawText = '';
+  let lastActiveLyricIdx = -1;
+  let lyricsFetchSeq = 0;
+
+  function persistLyricsMap() {
+    try {
+      localStorage.setItem(LYRICS_STORAGE_KEY, JSON.stringify(savedLyricsMap));
+    } catch (error) {
+      console.error('Could not save lyrics:', error);
+    }
+  }
+
+  function persistLyricsOffsets() {
+    try {
+      localStorage.setItem(LYRICS_OFFSET_STORAGE_KEY, JSON.stringify(savedLyricsOffsets));
+    } catch (error) {
+      console.error('Could not save lyric offsets:', error);
+    }
+  }
+
+  function getTrackLyricOffset(trackId) {
+    return trackId && Number.isFinite(savedLyricsOffsets[trackId]) ? savedLyricsOffsets[trackId] : 0;
+  }
+
+  function updateLyricOffsetUI(trackId) {
+    if (!lyricSyncOffsetLabel) return;
+    const offset = getTrackLyricOffset(trackId);
+    lyricSyncOffsetLabel.textContent = offset > 0 ? `+${offset}s` : `${offset}s`;
+  }
+
+  function parseLyricsText(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/);
+    const synced = [];
+    const lrcRegex = /^\[(\d{1,2}):(\d{2}(?:\.\d{1,3})?)\]\s*(.*)$/;
+
+    lines.forEach(line => {
+      const match = line.match(lrcRegex);
+      if (match) {
+        const mins = parseInt(match[1], 10);
+        const secs = parseFloat(match[2]);
+        const text = match[3].trim();
+        if (text) synced.push({ time: mins * 60 + secs, text });
+      }
+    });
+
+    if (synced.length > 0) {
+      synced.sort((a, b) => a.time - b.time);
+      return { isSynced: true, lines: synced };
+    }
+
+    const plainLines = lines.map(l => l.trimEnd());
+    return { isSynced: false, lines: plainLines };
+  }
+
+  function buildAutoTracedTimeline(plainLines, duration) {
+    const nonEmptyIndices = [];
+    let totalWeight = 0;
+
+    plainLines.forEach((line, idx) => {
+      if (line.trim()) {
+        const weight = Math.max(8, line.trim().length);
+        nonEmptyIndices.push({ idx, text: line, weight });
+        totalWeight += weight;
+      }
+    });
+
+    if (nonEmptyIndices.length === 0 || !duration || duration <= 0) return [];
+
+    const introPad = Math.min(18, duration * 0.12);
+    const outroPad = Math.min(14, duration * 0.10);
+    const usableDuration = Math.max(1, duration - introPad - outroPad);
+
+    let elapsedWeight = 0;
+    return nonEmptyIndices.map(item => {
+      const time = introPad + (elapsedWeight / totalWeight) * usableDuration;
+      elapsedWeight += item.weight;
+      return { time, text: item.text };
+    });
+  }
+
+  function renderEmptyLyricsState() {
+    currentSyncedLyrics = [];
+    currentLyricsDuration = 0;
+    currentLyricsRawText = '';
+    lastActiveLyricIdx = -1;
+    if (lyricsTrackMeta) lyricsTrackMeta.textContent = 'No song selected';
+    if (lyricModeBadge) lyricModeBadge.classList.add('hidden');
+    if (lyricsDisplay) {
+      lyricsDisplay.innerHTML = '<p class="lyrics-placeholder">Add or select a song to view its lyrics.</p>';
+    }
+    if (lyricsEditorWrap) lyricsEditorWrap.classList.add('hidden');
+    if (lyricsDisplay) lyricsDisplay.classList.remove('hidden');
+  }
+
+  function renderLyricsContent(rawText) {
+    if (!lyricsDisplay) return;
+    lyricsDisplay.innerHTML = '';
+    lastActiveLyricIdx = -1;
+    currentLyricsRawText = rawText || '';
+
+    if (!rawText || !rawText.trim()) {
+      currentSyncedLyrics = [];
+      currentLyricsDuration = 0;
+      if (lyricModeBadge) lyricModeBadge.classList.add('hidden');
+      lyricsDisplay.innerHTML = '<p class="lyrics-placeholder">No lyrics yet for this song. Click <strong>Auto-fetch</strong> or <strong>+ Edit lyrics</strong>.</p>';
+      return;
+    }
+
+    const parsed = parseLyricsText(rawText);
+    const track = engine.getCurrentTrack();
+    const duration = engine.trackDuration || (track ? track.duration : 0) || 0;
+    currentLyricsDuration = duration;
+
+    if (lyricModeBadge) {
+      lyricModeBadge.classList.remove('hidden');
+      lyricModeBadge.classList.toggle('is-synced', parsed.isSynced);
+      lyricModeBadge.textContent = parsed.isSynced ? 'SYNCED' : 'EST';
+      lyricModeBadge.title = parsed.isSynced
+        ? 'Exact LRC timestamps'
+        : 'Estimated timing from text length. Use Tap sync for exact timing.';
+    }
+
+    let timeline = [];
+    if (parsed.isSynced) {
+      timeline = parsed.lines;
+    } else if (duration > 0) {
+      timeline = buildAutoTracedTimeline(parsed.lines, duration);
+    }
+
+    if (timeline.length > 0) {
+      currentSyncedLyrics = timeline;
+      timeline.forEach((item, idx) => {
+        const p = document.createElement('p');
+        p.className = 'lyrics-line synced-line';
+        p.dataset.index = idx;
+        p.textContent = item.text;
+        p.addEventListener('click', () => {
+          const activeTrack = engine.getCurrentTrack();
+          if (!activeTrack) return;
+          const activeDur = engine.trackDuration || activeTrack.duration || 0;
+          if (activeDur > 0) {
+            engine.seek(item.time / activeDur);
+            if (activeTrack.youtubeVideoId && _ytPlayer && typeof _ytPlayer.seekTo === 'function') {
+              _ytPlayer.seekTo(item.time, true);
+            }
+            updateProgressUI();
+          }
+        });
+        lyricsDisplay.appendChild(p);
+      });
+      syncActiveLyricLine(engine.trackTime || 0);
+    } else {
+      currentSyncedLyrics = [];
+      parsed.lines.forEach(line => {
+        const p = document.createElement('p');
+        p.className = 'lyrics-line';
+        p.textContent = line || '\u00A0';
+        lyricsDisplay.appendChild(p);
+      });
+    }
+  }
+
+  function syncActiveLyricLine(currentTimeSec) {
+    if (!lyricsDisplay) return;
+
+    // If track duration just became available (e.g. YouTube/MP3 metadata loaded), rebuild auto-traced timeline
+    const track = engine.getCurrentTrack();
+    const duration = engine.trackDuration || (track ? track.duration : 0) || 0;
+    if (currentLyricsRawText && currentSyncedLyrics.length === 0 && duration > 0) {
+      renderLyricsContent(currentLyricsRawText);
+      return;
+    }
+    if (currentLyricsRawText && duration > 0 && Math.abs(duration - currentLyricsDuration) > 2) {
+      const parsed = parseLyricsText(currentLyricsRawText);
+      if (!parsed.isSynced) {
+        renderLyricsContent(currentLyricsRawText);
+        return;
+      }
+    }
+
+    if (currentSyncedLyrics.length === 0) return;
+
+    const offsetSec = getTrackLyricOffset(track?.id);
+    const adjustedTime = currentTimeSec - offsetSec;
+
+    let activeIdx = -1;
+    for (let i = 0; i < currentSyncedLyrics.length; i++) {
+      if (adjustedTime >= currentSyncedLyrics[i].time) {
+        activeIdx = i;
+      } else {
+        break;
+      }
+    }
+
+    if (activeIdx === lastActiveLyricIdx) return;
+    lastActiveLyricIdx = activeIdx;
+
+    const lineEls = lyricsDisplay.querySelectorAll('.lyrics-line');
+    lineEls.forEach((el, idx) => {
+      const isActive = idx === activeIdx;
+      const isPassed = activeIdx > -1 && idx < activeIdx;
+      el.classList.toggle('active', isActive);
+      el.classList.toggle('passed', isPassed);
+      if (isActive) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+  }
+
+  async function fetchLyricsForTrack(track, showFeedback = false) {
+    if (!track) return;
+    const seq = ++lyricsFetchSeq;
+    const cleanArtist = (track.artist || '').replace(/^by\s+/i, '').trim();
+    const cleanTitle = (track.title || '').trim();
+
+    if (!cleanTitle || cleanArtist.toLowerCase() === 'local library' || cleanArtist.toLowerCase() === 'youtube') {
+      if (showFeedback) showToast('Add artist & title first, or use + Edit lyrics.');
+      return;
+    }
+
+    if (showFeedback && lyricsDisplay) {
+      lyricsDisplay.innerHTML = '<p class="lyrics-placeholder">Searching lyrics...</p>';
+    }
+
+    try {
+      const targetDur = engine.trackDuration || track.duration || 0;
+      const durationParam = targetDur > 0 ? `&duration=${Math.round(targetDur)}` : '';
+      const lrcUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(cleanArtist)}&track_name=${encodeURIComponent(cleanTitle)}${durationParam}`;
+      const res = await fetch(lrcUrl);
+      if (seq !== lyricsFetchSeq) return;
+
+      if (res.ok) {
+        const data = await res.json();
+        const found = data.syncedLyrics || data.plainLyrics;
+        if (found) {
+          savedLyricsMap[track.id] = found;
+          persistLyricsMap();
+          if (engine.getCurrentTrack()?.id === track.id) {
+            renderLyricsContent(found);
+          }
+          if (showFeedback) showToast(data.syncedLyrics ? 'Synced lyrics found!' : 'Lyrics found & saved!');
+          return;
+        }
+      }
+
+      // Fuzzy search on lrclib.net to find synced LRC even if title/artist formatting differs
+      const baseTitle = cleanTitle.replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
+      const searchQueries = Array.from(new Set([
+        `${cleanArtist} ${cleanTitle}`,
+        baseTitle && baseTitle !== cleanTitle ? `${cleanArtist} ${baseTitle}` : '',
+        cleanTitle,
+        baseTitle
+      ].filter(Boolean)));
+      for (const q of searchQueries) {
+        const searchRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+        if (seq !== lyricsFetchSeq) return;
+        if (!searchRes.ok) continue;
+        const results = await searchRes.json();
+        if (!Array.isArray(results) || results.length === 0) continue;
+
+        const withSynced = results.filter(item => item.syncedLyrics);
+        const pool = withSynced.length > 0 ? withSynced : results.filter(item => item.plainLyrics);
+        if (pool.length === 0) continue;
+
+        let best = pool[0];
+        if (targetDur > 0) {
+          best = pool.reduce((prev, curr) => {
+            const prevDiff = Math.abs((prev.duration || targetDur) - targetDur);
+            const currDiff = Math.abs((curr.duration || targetDur) - targetDur);
+            return currDiff < prevDiff ? curr : prev;
+          });
+        }
+        const found = best.syncedLyrics || best.plainLyrics;
+        if (found) {
+          savedLyricsMap[track.id] = found;
+          persistLyricsMap();
+          if (engine.getCurrentTrack()?.id === track.id) {
+            renderLyricsContent(found);
+          }
+          if (showFeedback) showToast(best.syncedLyrics ? 'Synced lyrics found!' : 'Lyrics found & saved!');
+          return;
+        }
+      }
+    } catch {
+      // Fallback to lyrics.ovh
+    }
+
+    try {
+      const ovhUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(cleanArtist)}/${encodeURIComponent(cleanTitle)}`;
+      const res = await fetch(ovhUrl);
+      if (seq !== lyricsFetchSeq) return;
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.lyrics) {
+          savedLyricsMap[track.id] = data.lyrics;
+          persistLyricsMap();
+          if (engine.getCurrentTrack()?.id === track.id) {
+            renderLyricsContent(data.lyrics);
+          }
+          if (showFeedback) showToast('Lyrics found & saved!');
+          return;
+        }
+      }
+    } catch {
+      // Ignore network failure
+    }
+
+    if (seq === lyricsFetchSeq && engine.getCurrentTrack()?.id === track.id) {
+      renderLyricsContent(savedLyricsMap[track.id] || '');
+      if (showFeedback) showToast('Lyrics not found online. You can paste them with + Edit lyrics.');
+    }
+  }
+
+  function loadLyricsForTrack(track) {
+    if (!track) {
+      renderEmptyLyricsState();
+      return;
+    }
+
+    if (lyricsTrackMeta) {
+      lyricsTrackMeta.textContent = `${track.title} — ${track.artist}`;
+    }
+    updateLyricOffsetUI(track.id);
+    if (lyricsEditorWrap) lyricsEditorWrap.classList.add('hidden');
+    if (lyricsDisplay) lyricsDisplay.classList.remove('hidden');
+
+    if (Object.prototype.hasOwnProperty.call(savedLyricsMap, track.id)) {
+      renderLyricsContent(savedLyricsMap[track.id]);
+    } else {
+      renderLyricsContent('');
+      if (track.src || track.youtubeVideoId) {
+        fetchLyricsForTrack(track, false);
+      }
+    }
+  }
+
+  function adjustTrackLyricOffset(deltaSec) {
+    const track = engine.getCurrentTrack();
+    if (!track) return;
+    savedLyricsOffsets[track.id] = deltaSec === 0 ? 0 : getTrackLyricOffset(track.id) + deltaSec;
+    persistLyricsOffsets();
+    updateLyricOffsetUI(track.id);
+    lastActiveLyricIdx = -1;
+    syncActiveLyricLine(engine.trackTime || 0);
+  }
+
+  if (lyricSyncMinus5Btn) {
+    lyricSyncMinus5Btn.addEventListener('click', () => adjustTrackLyricOffset(-5));
+  }
+
+  if (lyricSyncMinusBtn) {
+    lyricSyncMinusBtn.addEventListener('click', () => adjustTrackLyricOffset(-1));
+  }
+
+  if (lyricSyncOffsetLabel) {
+    lyricSyncOffsetLabel.addEventListener('click', () => adjustTrackLyricOffset(0));
+  }
+
+  if (lyricSyncPlusBtn) {
+    lyricSyncPlusBtn.addEventListener('click', () => adjustTrackLyricOffset(1));
+  }
+
+  if (lyricSyncPlus5Btn) {
+    lyricSyncPlus5Btn.addEventListener('click', () => adjustTrackLyricOffset(5));
+  }
+
+  let isTapSyncing = false;
+  let tapSyncLines = [];
+  let tapSyncIndex = 0;
+  let tapSyncStamps = [];
+
+  function formatLrcTimestamp(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = (seconds % 60).toFixed(2).padStart(5, '0');
+    return `[${mins < 10 ? '0' : ''}${mins}:${secs}]`;
+  }
+
+  function stopTapSync(saveResult = false) {
+    const track = engine.getCurrentTrack();
+    if (saveResult && track && tapSyncStamps.length > 0) {
+      const lrcLines = tapSyncLines.map((text, idx) => {
+        const stamp = tapSyncStamps[idx];
+        return stamp !== undefined ? `${formatLrcTimestamp(stamp)} ${text}` : text;
+      });
+      const finalLrc = lrcLines.join('\n');
+      savedLyricsMap[track.id] = finalLrc;
+      savedLyricsOffsets[track.id] = 0;
+      persistLyricsMap();
+      persistLyricsOffsets();
+      updateLyricOffsetUI(track.id);
+      renderLyricsContent(finalLrc);
+      showToast('Synced lyrics saved!');
+    } else if (track) {
+      renderLyricsContent(savedLyricsMap[track.id] || '');
+    }
+
+    isTapSyncing = false;
+    tapSyncLines = [];
+    tapSyncIndex = 0;
+    tapSyncStamps = [];
+    if (tapSyncBar) tapSyncBar.classList.add('hidden');
+  }
+
+  function highlightTapSyncTarget() {
+    if (!lyricsDisplay) return;
+    const lineEls = lyricsDisplay.querySelectorAll('.lyrics-line');
+    lineEls.forEach((el, idx) => {
+      el.classList.toggle('active', idx === tapSyncIndex);
+      el.classList.toggle('passed', idx < tapSyncIndex);
+      if (idx === tapSyncIndex) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    });
+    if (tapSyncHint) {
+      tapSyncHint.textContent = tapSyncIndex < tapSyncLines.length
+        ? `Line ${tapSyncIndex + 1}/${tapSyncLines.length}: Tap Mark or Space`
+        : 'All lines stamped! Click Done to save.';
+    }
+  }
+
+  function markCurrentTapLine() {
+    if (!isTapSyncing || tapSyncIndex >= tapSyncLines.length) return;
+    tapSyncStamps[tapSyncIndex] = Math.max(0, engine.trackTime || 0);
+    tapSyncIndex++;
+    if (tapSyncIndex >= tapSyncLines.length) {
+      stopTapSync(true);
+    } else {
+      highlightTapSyncTarget();
+    }
+  }
+
+  if (tapSyncBtn) {
+    tapSyncBtn.addEventListener('click', () => {
+      if (isTapSyncing) {
+        stopTapSync(true);
+        return;
+      }
+      const track = engine.getCurrentTrack();
+      if (!track) {
+        showToast('No song selected.');
+        return;
+      }
+      const raw = savedLyricsMap[track.id] || '';
+      const plainLines = raw
+        .split(/\r?\n/)
+        .map(line => line.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, '').trim())
+        .filter(Boolean);
+
+      if (plainLines.length === 0) {
+        showToast('Add lyrics first with + Edit lyrics or Auto-fetch.');
+        return;
+      }
+
+      isTapSyncing = true;
+      tapSyncLines = plainLines;
+      tapSyncIndex = 0;
+      tapSyncStamps = [];
+      if (lyricsEditorWrap) lyricsEditorWrap.classList.add('hidden');
+      if (lyricsDisplay) {
+        lyricsDisplay.classList.remove('hidden');
+        lyricsDisplay.innerHTML = '';
+        plainLines.forEach(text => {
+          const p = document.createElement('p');
+          p.className = 'lyrics-line';
+          p.textContent = text;
+          lyricsDisplay.appendChild(p);
+        });
+      }
+      if (tapSyncBar) tapSyncBar.classList.remove('hidden');
+      highlightTapSyncTarget();
+    });
+  }
+
+  if (tapSyncMarkBtn) {
+    tapSyncMarkBtn.addEventListener('click', markCurrentTapLine);
+  }
+
+  if (tapSyncDoneBtn) {
+    tapSyncDoneBtn.addEventListener('click', () => stopTapSync(true));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (!isTapSyncing) return;
+    if (e.code === 'Space' || e.key === 'Enter') {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      markCurrentTapLine();
+    }
+  });
+
+  if (fetchLyricsBtn) {
+    fetchLyricsBtn.addEventListener('click', () => {
+      const track = engine.getCurrentTrack();
+      if (!track) {
+        showToast('No song selected.');
+        return;
+      }
+      fetchLyricsForTrack(track, true);
+    });
+  }
+
+  if (editLyricsBtn) {
+    editLyricsBtn.addEventListener('click', () => {
+      const track = engine.getCurrentTrack();
+      if (!track) {
+        showToast('No song selected.');
+        return;
+      }
+      if (lyricsTextarea) {
+        lyricsTextarea.value = savedLyricsMap[track.id] || '';
+      }
+      if (lyricsDisplay) lyricsDisplay.classList.add('hidden');
+      if (lyricsEditorWrap) lyricsEditorWrap.classList.remove('hidden');
+      if (lyricsTextarea) lyricsTextarea.focus();
+    });
+  }
+
+  if (cancelLyricsBtn) {
+    cancelLyricsBtn.addEventListener('click', () => {
+      if (lyricsEditorWrap) lyricsEditorWrap.classList.add('hidden');
+      if (lyricsDisplay) lyricsDisplay.classList.remove('hidden');
+    });
+  }
+
+  if (saveLyricsBtn) {
+    saveLyricsBtn.addEventListener('click', () => {
+      const track = engine.getCurrentTrack();
+      if (!track) return;
+      const text = lyricsTextarea ? lyricsTextarea.value.trim() : '';
+      if (text) {
+        savedLyricsMap[track.id] = text;
+      } else {
+        delete savedLyricsMap[track.id];
+      }
+      persistLyricsMap();
+      renderLyricsContent(text);
+      if (lyricsEditorWrap) lyricsEditorWrap.classList.add('hidden');
+      if (lyricsDisplay) lyricsDisplay.classList.remove('hidden');
+      showToast(text ? 'Lyrics saved!' : 'Lyrics cleared.');
+    });
+  }
+
+  function switchRightPanel(tab) {
+    const showTracks = tab === 'tracks' || tab === 'favorites';
+    if (homeLyricsPanel) homeLyricsPanel.classList.toggle('hidden', showTracks);
+    if (tracksLibraryPanel) tracksLibraryPanel.classList.toggle('hidden', !showTracks);
+  }
+
   // Search input filtering
   searchInput.addEventListener('input', (e) => {
     const query = e.target.value.toLowerCase().trim();
     clearSearchBtn.classList.toggle('hidden', query.length === 0);
+
+    if (query.length > 0) {
+      switchRightPanel('tracks');
+      sideBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'tracks'));
+      activeSidebarTab = 'tracks';
+    }
 
     getAlbumCards().forEach(card => {
       const title = card.querySelector('.card-title')?.textContent.toLowerCase() || '';
@@ -1414,6 +2030,7 @@ document.addEventListener('DOMContentLoaded', () => {
       activeSidebarTab = btn.dataset.tab || 'home';
 
       if (activeSidebarTab === 'favorites') {
+        switchRightPanel('favorites');
         let favCount = 0;
         getAlbumCards().forEach(card => {
           const isFav = favoriteTrackIds.has(card.dataset.trackId);
@@ -1425,9 +2042,15 @@ document.addEventListener('DOMContentLoaded', () => {
           'Click the ♥ button on any song card to add it to Favorites.'
         );
         showToast(favCount > 0 ? `Favorites (${favCount})` : 'No favorite songs yet');
-      } else {
+      } else if (activeSidebarTab === 'tracks') {
+        switchRightPanel('tracks');
         const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'all';
         filterCardsByCategory(activeCategory);
+        showToast('View: Tracks & Categories');
+      } else if (activeSidebarTab === 'home') {
+        switchRightPanel('home');
+        showToast('View: Home (Lyrics)');
+      } else {
         showToast(`View: ${btn.getAttribute('title')}`);
       }
     });
