@@ -337,6 +337,20 @@ body {
   min-width: 0;
 }
 
+.content-grid.turntable-focus-mode {
+  grid-template-columns: minmax(0, 500px);
+  justify-content: center;
+}
+
+.content-grid.turntable-focus-mode .explore-column {
+  display: none;
+}
+
+.content-grid.turntable-focus-mode .player-column {
+  width: 100%;
+  margin: 0 auto;
+}
+
 /* ==========================================================================
    LEFT COLUMN: TURNTABLE & NOW PLAYING
    ========================================================================== */
@@ -941,8 +955,13 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 2.5px;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
   padding: 2px 0;
+}
+
+.waveform-bars.scrubbing {
+  cursor: grabbing;
 }
 
 .wave-bar {
@@ -1782,6 +1801,82 @@ body {
   border-radius: 9px;
   font: 600 12.5px var(--font-sans);
   cursor: pointer;
+}
+
+.eq-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1.5px solid #9ea3aa;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.7), 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.eq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.eq-bands {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.eq-band-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 54px;
+  align-items: center;
+  gap: 12px;
+}
+
+.eq-pitch-row {
+  padding-top: 10px;
+  border-top: 1px dashed #aeb3bc;
+}
+
+.eq-band-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #121316;
+}
+
+.eq-band-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  background: #a4a9b1;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+}
+
+.eq-band-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #111215;
+  border: 2px solid #eef0f3;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.eq-band-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #2b2e34;
+  text-align: right;
+}
+
+.eq-note {
+  font-size: 11.5px;
+  color: #5c6068;
+  line-height: 1.45;
 }
 
 /* ==========================================================================

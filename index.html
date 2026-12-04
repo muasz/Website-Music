@@ -372,12 +372,12 @@
               </div>
             </div>
 
-            <!-- TRACKS VIEW: Music Categories & Album Cards -->
+            <!-- TRACKS VIEW: Playlist & Album Cards -->
             <div class="right-panel hidden" id="tracksLibraryPanel">
-              <!-- Music Categories Header -->
+              <!-- Playlist Header -->
               <div class="section-header">
-                <h2 class="pixel-text section-title">Music<br>Categories</h2>
-                <div class="track-add-actions">
+                <h2 class="pixel-text section-title" id="libraryPanelTitle">Music<br>Playlist</h2>
+                <div class="track-add-actions" id="libraryTrackActions">
                   <input id="trackFileInput" class="track-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.webm" multiple>
                   <label class="view-all-link pixel-text add-track-btn" id="addTrackBtn" for="trackFileInput">+ Add files</label>
                   <button class="view-all-link pixel-text youtube-add-btn" id="addYoutubeTrackBtn" type="button">+ YouTube link</button>
@@ -397,6 +397,50 @@
 
               <!-- Album Cards Row / Carousel -->
               <div class="album-cards-row" id="albumCardsRow" role="region" aria-label="Album tracks" tabindex="0"></div>
+            </div>
+
+            <!-- EQUALIZER VIEW: 3-Band EQ & Pitch Controls -->
+            <div class="right-panel hidden" id="equalizerPanel">
+              <div class="section-header">
+                <h2 class="pixel-text section-title">Equalizer<br>&amp; Pitch</h2>
+                <div class="track-add-actions">
+                  <button class="view-all-link pixel-text add-track-btn" id="resetEqBtn" type="button">Reset all</button>
+                </div>
+              </div>
+
+              <div class="eq-card">
+                <div class="eq-presets" id="eqPresetsList">
+                  <button type="button" class="cat-pill active pixel-text eq-preset-btn" data-preset="flat">Flat</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="bass">Bass Boost</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="warm">Warm Vinyl</button>
+                  <button type="button" class="cat-pill pixel-text eq-preset-btn" data-preset="vocal">Vocal</button>
+                </div>
+
+                <div class="eq-bands">
+                  <div class="eq-band-row">
+                    <label class="pixel-text eq-band-label" for="eqBassSlider">BASS</label>
+                    <input type="range" id="eqBassSlider" min="-12" max="12" step="1" value="0">
+                    <span class="mono-text eq-band-val" id="eqBassVal">0 dB</span>
+                  </div>
+                  <div class="eq-band-row">
+                    <label class="pixel-text eq-band-label" for="eqMidSlider">MID</label>
+                    <input type="range" id="eqMidSlider" min="-12" max="12" step="1" value="0">
+                    <span class="mono-text eq-band-val" id="eqMidVal">0 dB</span>
+                  </div>
+                  <div class="eq-band-row">
+                    <label class="pixel-text eq-band-label" for="eqTrebleSlider">TREBLE</label>
+                    <input type="range" id="eqTrebleSlider" min="-12" max="12" step="1" value="0">
+                    <span class="mono-text eq-band-val" id="eqTrebleVal">0 dB</span>
+                  </div>
+                  <div class="eq-band-row eq-pitch-row">
+                    <label class="pixel-text eq-band-label" for="eqPitchSlider">PITCH</label>
+                    <input type="range" id="eqPitchSlider" min="0.8" max="1.2" step="0.01" value="1.0">
+                    <span class="mono-text eq-band-val" id="eqPitchVal">1.00x</span>
+                  </div>
+                </div>
+
+                <p class="eq-note">EQ applies to local audio &amp; synth; Pitch applies to all tracks including YouTube.</p>
+              </div>
             </div>
 
             <!-- Favorite Playlists Section -->
@@ -421,15 +465,15 @@
           <input id="youtubeTitleInput" name="title" type="text" maxlength="120" placeholder="Title">
           <label for="youtubeArtistInput">Artist or channel (optional)</label>
           <input id="youtubeArtistInput" name="artist" type="text" maxlength="120" placeholder="Artist / channel">
-          <label for="youtubeCategoryInput">Music category</label>
+          <label for="youtubeCategoryInput">Playlist</label>
           <select id="youtubeCategoryInput" name="category">
             <option value="Classic">Classic</option>
             <option value="90s">90s</option>
             <option value="Instrumental">Instrumental</option>
             <option value="Modern pop">Modern pop</option>
-            <option value="__custom__">+ New category...</option>
+            <option value="__custom__">+ New playlist...</option>
           </select>
-          <input id="youtubeCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new category name (e.g. Lo-Fi, Jazz)">
+          <input id="youtubeCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new playlist name (e.g. Lo-Fi, Jazz)">
           <p>Plays online through YouTube. This link is saved in this browser only; some videos may not allow embedding.</p>
           <div class="youtube-dialog-actions">
             <button type="button" class="youtube-dialog-cancel" id="cancelYoutubeTrackBtn">Cancel</button>
@@ -440,17 +484,17 @@
 
       <dialog class="youtube-track-dialog" id="localTrackCategoryDialog">
         <form class="youtube-track-form" id="localTrackCategoryForm">
-          <h2 class="pixel-text">Select category</h2>
-          <p id="localFilesSummary">Choose an existing category or create a new one.</p>
-          <label for="localCategoryInput">Music category</label>
+          <h2 class="pixel-text">Select playlist</h2>
+          <p id="localFilesSummary">Choose an existing playlist or create a new one.</p>
+          <label for="localCategoryInput">Playlist</label>
           <select id="localCategoryInput" name="category">
             <option value="Classic">Classic</option>
             <option value="90s">90s</option>
             <option value="Instrumental">Instrumental</option>
             <option value="Modern pop">Modern pop</option>
-            <option value="__custom__">+ New category...</option>
+            <option value="__custom__">+ New playlist...</option>
           </select>
-          <input id="localCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new category name (e.g. Lo-Fi, Jazz)">
+          <input id="localCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new playlist name (e.g. Lo-Fi, Jazz)">
           <div class="youtube-dialog-actions">
             <button type="button" class="youtube-dialog-cancel" id="cancelLocalTrackBtn">Cancel</button>
             <button type="submit" class="youtube-dialog-submit">Add files</button>

@@ -38,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const rpm33Btn = document.getElementById('rpm33Btn');
   const rpm45Btn = document.getElementById('rpm45Btn');
   const playerColumn = document.querySelector('.player-column');
+  const contentGrid = document.querySelector('.content-grid');
   const youtubePlayerContainer = document.getElementById('youtubePlayerContainer');
 
   const currentTrackTitle = document.getElementById('currentTrackTitle');
@@ -58,6 +59,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const homeLyricsPanel = document.getElementById('homeLyricsPanel');
   const tracksLibraryPanel = document.getElementById('tracksLibraryPanel');
+  const equalizerPanel = document.getElementById('equalizerPanel');
+  const resetEqBtn = document.getElementById('resetEqBtn');
+  const eqPresetsList = document.getElementById('eqPresetsList');
+  const eqBassSlider = document.getElementById('eqBassSlider');
+  const eqMidSlider = document.getElementById('eqMidSlider');
+  const eqTrebleSlider = document.getElementById('eqTrebleSlider');
+  const eqPitchSlider = document.getElementById('eqPitchSlider');
+  const eqBassVal = document.getElementById('eqBassVal');
+  const eqMidVal = document.getElementById('eqMidVal');
+  const eqTrebleVal = document.getElementById('eqTrebleVal');
+  const eqPitchVal = document.getElementById('eqPitchVal');
+  const libraryPanelTitle = document.getElementById('libraryPanelTitle');
+  const libraryTrackActions = document.getElementById('libraryTrackActions');
   const fetchLyricsBtn = document.getElementById('fetchLyricsBtn');
   const tapSyncBtn = document.getElementById('tapSyncBtn');
   const editLyricsBtn = document.getElementById('editLyricsBtn');
@@ -113,6 +127,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentRpm = 33;
   let isShuffle = false;
   let isRepeat = false;
+  let isScrubbingWaveform = false;
+  let scrubPercent = 0;
   let activeSidebarTab = 'home';
   let baseWaveHeights = [];
   const TOTAL_BARS = 44;
@@ -162,26 +178,93 @@ document.addEventListener('DOMContentLoaded', () => {
       bar.style.height = `${heightPercent}%`;
       bar.dataset.index = i;
 
-      // Click to seek
-      bar.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const track = engine.getCurrentTrack();
-        if (!track) return;
-        const percent = (i + 1) / TOTAL_BARS;
-        engine.seek(percent);
-        // Also seek the YouTube player if applicable
-        if (track.youtubeVideoId && _ytPlayer && typeof _ytPlayer.seekTo === 'function') {
-          _ytPlayer.seekTo(engine.trackTime, true);
-        }
-        updateProgressUI();
-        showToast(`Seeked to ${formatTime(engine.trackTime)}`);
-      });
-
       waveformBarsContainer.appendChild(bar);
     }
   }
 
+  function getWaveformPercentFromPointer(clientX) {
+    const rect = waveformBarsContainer.getBoundingClientRect();
+    if (!rect.width) return 0;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }
+
+  function renderWaveformProgress(progressPercent, currentSeconds, durationSeconds) {
+    currentTimeLabel.textContent = formatTime(currentSeconds);
+    totalTimeLabel.textContent = formatTime(durationSeconds);
+
+    const bars = waveformBarsContainer.querySelectorAll('.wave-bar');
+    const playedIndex = Math.floor(progressPercent * TOTAL_BARS);
+
+    bars.forEach((bar, idx) => {
+      if (idx <= playedIndex) {
+        bar.classList.add('played');
+      } else {
+        bar.classList.remove('played');
+      }
+    });
+
+    if (typeof syncActiveLyricLine === 'function') {
+      syncActiveLyricLine(currentSeconds);
+    }
+  }
+
+  function commitWaveformSeek(percent) {
+    const track = engine.getCurrentTrack();
+    if (!track) return;
+    engine.seek(percent);
+    if (track.youtubeVideoId && _ytPlayer && typeof _ytPlayer.seekTo === 'function') {
+      _ytPlayer.seekTo(engine.trackTime, true);
+    }
+    updateProgressUI();
+    showToast(`Seeked to ${formatTime(engine.trackTime)}`);
+  }
+
+  waveformBarsContainer.addEventListener('pointerdown', (e) => {
+    const track = engine.getCurrentTrack();
+    if (!track) return;
+    isScrubbingWaveform = true;
+    waveformBarsContainer.classList.add('scrubbing');
+    if (typeof waveformBarsContainer.setPointerCapture === 'function') {
+      waveformBarsContainer.setPointerCapture(e.pointerId);
+    }
+    scrubPercent = getWaveformPercentFromPointer(e.clientX);
+    const duration = engine.trackDuration || track.duration || 0;
+    renderWaveformProgress(scrubPercent, scrubPercent * duration, duration);
+  });
+
+  waveformBarsContainer.addEventListener('pointermove', (e) => {
+    if (!isScrubbingWaveform) return;
+    const track = engine.getCurrentTrack();
+    if (!track) return;
+    scrubPercent = getWaveformPercentFromPointer(e.clientX);
+    const duration = engine.trackDuration || track.duration || 0;
+    renderWaveformProgress(scrubPercent, scrubPercent * duration, duration);
+  });
+
+  function finishWaveformScrub(e, shouldCommit) {
+    if (!isScrubbingWaveform) return;
+    isScrubbingWaveform = false;
+    waveformBarsContainer.classList.remove('scrubbing');
+    if (typeof waveformBarsContainer.releasePointerCapture === 'function') {
+      try {
+        waveformBarsContainer.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if not captured
+      }
+    }
+    if (shouldCommit) {
+      scrubPercent = getWaveformPercentFromPointer(e.clientX);
+      commitWaveformSeek(scrubPercent);
+    } else {
+      updateProgressUI();
+    }
+  }
+
+  waveformBarsContainer.addEventListener('pointerup', (e) => finishWaveformScrub(e, true));
+  waveformBarsContainer.addEventListener('pointercancel', (e) => finishWaveformScrub(e, false));
+
   function updateProgressUI() {
+    if (isScrubbingWaveform) return;
     const track = engine.getCurrentTrack();
     if (!track) {
       currentTimeLabel.textContent = '0:00';
@@ -196,24 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const current = Math.min(engine.trackTime, duration);
     const progressPercent = duration > 0 ? current / duration : 0;
 
-    currentTimeLabel.textContent = formatTime(current);
-    totalTimeLabel.textContent = formatTime(duration);
-
-    // Update played vs unplayed waveform bar colors
-    const bars = waveformBarsContainer.querySelectorAll('.wave-bar');
-    const playedIndex = Math.floor(progressPercent * TOTAL_BARS);
-
-    bars.forEach((bar, idx) => {
-      if (idx <= playedIndex) {
-        bar.classList.add('played');
-      } else {
-        bar.classList.remove('played');
-      }
-    });
-
-    if (typeof syncActiveLyricLine === 'function') {
-      syncActiveLyricLine(current);
-    }
+    renderWaveformProgress(progressPercent, current, duration);
   }
 
   // Live dynamic audio frequency visualization
@@ -420,6 +486,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? _ytPlayer.getVideoData()?.video_id
         : _ytCurrentVideoId;
       if (loadedVideoId && _ytCurrentVideoId && loadedVideoId !== _ytCurrentVideoId) return;
+      if (isScrubbingWaveform) return;
 
       engine.trackTime = _ytPlayer.getCurrentTime() || 0;
       const dur = _ytPlayer.getDuration();
@@ -624,27 +691,37 @@ document.addEventListener('DOMContentLoaded', () => {
     setPlayState(!isPlaying);
   });
 
-  // Pitch Slider (Tempo / Rate fader)
-  pitchSlider.addEventListener('input', (e) => {
-    const rate = parseFloat(e.target.value);
-    engine.setPlaybackRate(rate);
+  function applyPitchRate(rate, showNotification = true) {
+    const clampedRate = Math.max(0.8, Math.min(1.2, parseFloat(rate) || 1.0));
+    pitchSlider.value = clampedRate.toFixed(2);
+    if (eqPitchSlider) eqPitchSlider.value = clampedRate.toFixed(2);
+    if (eqPitchVal) eqPitchVal.textContent = `${clampedRate.toFixed(2)}x`;
+
+    engine.setPlaybackRate(clampedRate);
     syncYtSettings();
 
     // Adjust CSS animation duration to match realistic vinyl spin speed
     const baseDuration = currentRpm === 45 ? 1.333 : 1.818;
-    const adjustedDuration = baseDuration / rate;
+    const adjustedDuration = baseDuration / clampedRate;
     vinylRecord.style.animationDuration = `${adjustedDuration}s`;
 
-    const percentText = Math.round((rate - 1.0) * 100);
-    const sign = percentText > 0 ? '+' : '';
-    const track = engine.getCurrentTrack();
-    if (track && track.youtubeVideoId) {
-      const rpmFactor = currentRpm === 45 ? 1.35 : 1.0;
-      const ytRate = getClosestYtRate(rate * rpmFactor);
-      showToast(`YouTube Speed: ${ytRate}x`);
-    } else {
-      showToast(`Pitch: ${sign}${percentText}% (${rate.toFixed(2)}x)`);
+    if (showNotification) {
+      const percentText = Math.round((clampedRate - 1.0) * 100);
+      const sign = percentText > 0 ? '+' : '';
+      const track = engine.getCurrentTrack();
+      if (track && track.youtubeVideoId) {
+        const rpmFactor = currentRpm === 45 ? 1.35 : 1.0;
+        const ytRate = getClosestYtRate(clampedRate * rpmFactor);
+        showToast(`YouTube Speed: ${ytRate}x`);
+      } else {
+        showToast(`Pitch: ${sign}${percentText}% (${clampedRate.toFixed(2)}x)`);
+      }
     }
+  }
+
+  // Pitch Slider (Tempo / Rate fader)
+  pitchSlider.addEventListener('input', (e) => {
+    applyPitchRate(e.target.value, true);
   });
 
   // 33 vs 45 RPM Switch
@@ -771,8 +848,10 @@ document.addEventListener('DOMContentLoaded', () => {
         box.querySelector('.empty-filter-btn').addEventListener('click', () => {
           searchInput.value = '';
           clearSearchBtn.classList.add('hidden');
-          activeSidebarTab = 'home';
-          sideBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'home'));
+          const targetTab = activeSidebarTab === 'favorites' ? 'tracks' : 'tracks';
+          activeSidebarTab = targetTab;
+          sideBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === targetTab));
+          switchRightPanel(targetTab);
           getCategoryPills().forEach(p => p.classList.toggle('active', p.dataset.category === 'all'));
           filterCardsByCategory('all');
         });
@@ -781,6 +860,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const targetBox = albumCardsRow.querySelector('.empty-filter-state');
       targetBox.querySelector('.empty-library-title').textContent = titleText;
       targetBox.querySelector('.empty-library-desc').textContent = descText;
+      const btnEl = targetBox.querySelector('.empty-filter-btn');
+      if (btnEl) {
+        btnEl.textContent = activeSidebarTab === 'favorites' ? 'Browse tracks' : 'Show all songs';
+      }
     } else if (existingFilterEmpty) {
       existingFilterEmpty.remove();
     }
@@ -798,7 +881,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const activePillLabel = document.querySelector(`.cat-pill[data-category="${category}"]`)?.textContent || category;
     updateEmptyFilterState(
       `No songs in "${activePillLabel}"`,
-      `No tracks match the ${activePillLabel} category yet. Add a song or switch back to All.`
+      `No tracks in the ${activePillLabel} playlist yet. Add a song or switch back to All.`
     );
   }
 
@@ -879,6 +962,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     updateLibraryEmptyState();
+    renderFavoritePlaylists();
   }
 
   function addTrackSourceBadge(card, track) {
@@ -1115,8 +1199,8 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingLocalFiles = files;
     if (localFilesSummary) {
       localFilesSummary.textContent = files.length === 1
-        ? `Choose an existing category or create a new one for "${files[0].name}".`
-        : `Choose an existing category or create a new one for ${files.length} selected files.`;
+        ? `Choose an existing playlist or create a new one for "${files[0].name}".`
+        : `Choose an existing playlist or create a new one for ${files.length} selected files.`;
     }
     resetCategorySelect(localCategoryInput, localCustomCategoryInput, getDefaultSelectedCategory());
     localTrackCategoryDialog.showModal();
@@ -1368,26 +1452,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Favorite Playlists (synced with favorited songs)
+  // Playlists Section (grouped by playlist/category)
   function renderFavoritePlaylists() {
     if (!playlistList || !favoritePlaylistCount) return;
 
-    const favTracks = engine.tracks.filter(track => favoriteTrackIds.has(track.id));
-    favoritePlaylistCount.textContent = `(${favTracks.length})`;
+    const playlistGroups = new Map();
+    engine.tracks.forEach(track => {
+      const key = getTrackCategory(track);
+      const label = track.genre || engine.getCategoryLabel(key);
+      if (!playlistGroups.has(key)) {
+        playlistGroups.set(key, { key, label, tracks: [] });
+      }
+      playlistGroups.get(key).tracks.push(track);
+    });
+
+    const playlists = Array.from(playlistGroups.values());
+    favoritePlaylistCount.textContent = `(${playlists.length})`;
     playlistList.innerHTML = '';
 
-    if (favTracks.length === 0) {
+    if (playlists.length === 0) {
       const emptyEl = document.createElement('div');
       emptyEl.className = 'playlist-empty';
-      emptyEl.textContent = 'No favorite songs yet. Click the ♥ button on any song card.';
+      emptyEl.textContent = 'No playlists yet. Add songs in Tracks to create a playlist.';
       playlistList.appendChild(emptyEl);
       return;
     }
 
-    favTracks.forEach(track => {
+    playlists.forEach(group => {
+      const songCount = group.tracks.length;
       const row = document.createElement('div');
       row.className = 'playlist-row';
-      row.dataset.trackId = track.id;
+      row.dataset.category = group.key;
       row.innerHTML = `
         <div class="playlist-thumb">
           <div class="avatar-silhouette"></div>
@@ -1396,23 +1491,32 @@ document.addEventListener('DOMContentLoaded', () => {
           <h4 class="playlist-name"></h4>
           <p class="playlist-count-label"></p>
         </div>
-        <button class="playlist-play-btn" type="button" title="Play ${track.title}" aria-label="Play ${track.title}">
+        <button class="playlist-play-btn" type="button" title="Play ${group.label}" aria-label="Play ${group.label}">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"></circle>
             <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"></polygon>
           </svg>
         </button>
       `;
-      row.querySelector('.playlist-name').textContent = track.title;
-      row.querySelector('.playlist-count-label').textContent = track.artist;
+      row.querySelector('.playlist-name').textContent = group.label;
+      row.querySelector('.playlist-count-label').textContent = `${songCount} ${songCount === 1 ? 'song' : 'songs'} in this list`;
 
       row.addEventListener('click', () => {
-        setPlayState(false);
-        const selected = engine.selectTrackById(track.id);
-        if (selected) {
-          loadTrackMeta(selected, Boolean(selected.youtubeVideoId));
-          setPlayState(true);
-          showToast(selected.youtubeVideoId ? `Loading YouTube: ${selected.title}` : `Now playing: ${selected.title}`);
+        activeSidebarTab = 'tracks';
+        sideBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'tracks'));
+        switchRightPanel('tracks');
+        getCategoryPills().forEach(p => p.classList.toggle('active', p.dataset.category === group.key));
+        filterCardsByCategory(group.key);
+
+        const firstTrack = group.tracks[0];
+        if (firstTrack) {
+          setPlayState(false);
+          const selected = engine.selectTrackById(firstTrack.id);
+          if (selected) {
+            loadTrackMeta(selected, Boolean(selected.youtubeVideoId));
+            setPlayState(true);
+            showToast(`Playing playlist: ${group.label}`);
+          }
         }
       });
 
@@ -1985,10 +2089,104 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ==========================================================================
+  // EQUALIZER & PITCH PANEL
+  // ==========================================================================
+  const EQ_PRESETS = {
+    flat: { bass: 0, mid: 0, treble: 0 },
+    bass: { bass: 7, mid: -1, treble: 2 },
+    warm: { bass: 4, mid: 2, treble: -3 },
+    vocal: { bass: -2, mid: 5, treble: 3 }
+  };
+
+  function updateEqSliderLabels(bass, mid, treble) {
+    if (eqBassVal) eqBassVal.textContent = `${bass > 0 ? '+' : ''}${bass} dB`;
+    if (eqMidVal) eqMidVal.textContent = `${mid > 0 ? '+' : ''}${mid} dB`;
+    if (eqTrebleVal) eqTrebleVal.textContent = `${treble > 0 ? '+' : ''}${treble} dB`;
+  }
+
+  function applyEqBandValues(bass, mid, treble) {
+    if (eqBassSlider) eqBassSlider.value = bass;
+    if (eqMidSlider) eqMidSlider.value = mid;
+    if (eqTrebleSlider) eqTrebleSlider.value = treble;
+    engine.setEqualizerBand('bass', bass);
+    engine.setEqualizerBand('mid', mid);
+    engine.setEqualizerBand('treble', treble);
+    updateEqSliderLabels(bass, mid, treble);
+  }
+
+  function clearActiveEqPreset() {
+    if (!eqPresetsList) return;
+    eqPresetsList.querySelectorAll('.eq-preset-btn').forEach(btn => btn.classList.remove('active'));
+  }
+
+  [
+    [eqBassSlider, 'bass', eqBassVal],
+    [eqMidSlider, 'mid', eqMidVal],
+    [eqTrebleSlider, 'treble', eqTrebleVal]
+  ].forEach(([slider, band, labelEl]) => {
+    if (!slider) return;
+    slider.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value, 10) || 0;
+      engine.setEqualizerBand(band, val);
+      if (labelEl) labelEl.textContent = `${val > 0 ? '+' : ''}${val} dB`;
+      clearActiveEqPreset();
+    });
+  });
+
+  if (eqPitchSlider) {
+    eqPitchSlider.addEventListener('input', (e) => {
+      applyPitchRate(e.target.value, true);
+    });
+  }
+
+  if (eqPresetsList) {
+    eqPresetsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.eq-preset-btn');
+      if (!btn) return;
+      const preset = EQ_PRESETS[btn.dataset.preset];
+      if (!preset) return;
+      clearActiveEqPreset();
+      btn.classList.add('active');
+      applyEqBandValues(preset.bass, preset.mid, preset.treble);
+      showToast(`EQ Preset: ${btn.textContent}`);
+    });
+  }
+
+  if (resetEqBtn) {
+    resetEqBtn.addEventListener('click', () => {
+      clearActiveEqPreset();
+      const flatBtn = eqPresetsList?.querySelector('[data-preset="flat"]');
+      if (flatBtn) flatBtn.classList.add('active');
+      applyEqBandValues(0, 0, 0);
+      applyPitchRate(1.0, false);
+      showToast('Equalizer & Pitch reset');
+    });
+  }
+
   function switchRightPanel(tab) {
-    const showTracks = tab === 'tracks' || tab === 'favorites';
-    if (homeLyricsPanel) homeLyricsPanel.classList.toggle('hidden', showTracks);
-    if (tracksLibraryPanel) tracksLibraryPanel.classList.toggle('hidden', !showTracks);
+    const isFocus = tab === 'vinyl';
+    if (contentGrid) {
+      contentGrid.classList.toggle('turntable-focus-mode', isFocus);
+    }
+    if (isFocus) return;
+
+    const showLibrary = tab === 'tracks' || tab === 'favorites';
+    const showEqualizer = tab === 'equalizer';
+    if (homeLyricsPanel) homeLyricsPanel.classList.toggle('hidden', showLibrary || showEqualizer);
+    if (tracksLibraryPanel) tracksLibraryPanel.classList.toggle('hidden', !showLibrary);
+    if (equalizerPanel) equalizerPanel.classList.toggle('hidden', !showEqualizer);
+
+    const isFavorites = tab === 'favorites';
+    if (libraryPanelTitle) {
+      libraryPanelTitle.innerHTML = isFavorites ? 'Favorite<br>Songs' : 'Music<br>Playlist';
+    }
+    if (libraryTrackActions) {
+      libraryTrackActions.classList.toggle('hidden', isFavorites);
+    }
+    if (categoryPillsList) {
+      categoryPillsList.classList.toggle('hidden', isFavorites);
+    }
   }
 
   // Search input filtering
@@ -2046,10 +2244,16 @@ document.addEventListener('DOMContentLoaded', () => {
         switchRightPanel('tracks');
         const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'all';
         filterCardsByCategory(activeCategory);
-        showToast('View: Tracks & Categories');
+        showToast('View: Tracks & Playlist');
       } else if (activeSidebarTab === 'home') {
         switchRightPanel('home');
         showToast('View: Home (Lyrics)');
+      } else if (activeSidebarTab === 'vinyl') {
+        switchRightPanel('vinyl');
+        showToast('Turntable Focus Mode');
+      } else if (activeSidebarTab === 'equalizer') {
+        switchRightPanel('equalizer');
+        showToast('View: Equalizer & Pitch');
       } else {
         showToast(`View: ${btn.getAttribute('title')}`);
       }

@@ -20,6 +20,10 @@ class RetroAudioEngine {
     this.audioConnectedToContext = false;
     this.audioTrackId = null;
     this.volume = 0.85;
+    this.eqGains = { bass: 0, mid: 0, treble: 0 };
+    this.bassFilter = null;
+    this.midFilter = null;
+    this.trebleFilter = null;
     this.isRepeat = false;
     this.onTrackEnded = null;
     this.onPlaybackError = null;
@@ -517,12 +521,32 @@ class RetroAudioEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
 
+      // 3-Band Equalizer (Bass, Mid, Treble)
+      this.bassFilter = this.ctx.createBiquadFilter();
+      this.bassFilter.type = 'lowshelf';
+      this.bassFilter.frequency.value = 120;
+      this.bassFilter.gain.setValueAtTime(this.eqGains.bass, this.ctx.currentTime);
+
+      this.midFilter = this.ctx.createBiquadFilter();
+      this.midFilter.type = 'peaking';
+      this.midFilter.frequency.value = 1000;
+      this.midFilter.Q.value = 1;
+      this.midFilter.gain.setValueAtTime(this.eqGains.mid, this.ctx.currentTime);
+
+      this.trebleFilter = this.ctx.createBiquadFilter();
+      this.trebleFilter.type = 'highshelf';
+      this.trebleFilter.frequency.value = 4500;
+      this.trebleFilter.gain.setValueAtTime(this.eqGains.treble, this.ctx.currentTime);
+
       // Frequency Analyser for Waveform Animation
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 64;
       this.analyser.smoothingTimeConstant = 0.8;
 
-      this.masterGain.connect(this.analyser);
+      this.masterGain.connect(this.bassFilter);
+      this.bassFilter.connect(this.midFilter);
+      this.midFilter.connect(this.trebleFilter);
+      this.trebleFilter.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
 
       // Setup procedural vinyl crackle engine
@@ -896,6 +920,20 @@ class RetroAudioEngine {
     }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  setEqualizerBand(band, dbValue) {
+    const clamped = Math.max(-12, Math.min(12, parseFloat(dbValue) || 0));
+    this.eqGains[band] = clamped;
+    const filterMap = {
+      bass: this.bassFilter,
+      mid: this.midFilter,
+      treble: this.trebleFilter
+    };
+    const filter = filterMap[band];
+    if (filter && this.ctx) {
+      filter.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.04);
     }
   }
 
