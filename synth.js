@@ -123,6 +123,8 @@ class RetroAudioEngine {
       }
     ];
 
+    this.defaultTrackIds = this.tracks.map(track => track.id);
+
     this.currentChordStep = 0;
     this.beatStep = 0;
     this.stepTimer = null;
@@ -210,6 +212,16 @@ class RetroAudioEngine {
       loadedTracks.push(track);
     });
 
+    if (this.tracks.length === 0) {
+      this.currentTrackIndex = -1;
+      this.trackTime = 0;
+      this.trackDuration = 0;
+    } else if (this.currentTrackIndex < 0 || this.currentTrackIndex >= this.tracks.length) {
+      this.currentTrackIndex = 0;
+      this.trackTime = this.tracks[0].currentTime || 0;
+      this.trackDuration = this.tracks[0].duration || 0;
+    }
+
     return loadedTracks;
   }
 
@@ -260,7 +272,7 @@ class RetroAudioEngine {
 
   async removeAudioTrack(id) {
     const index = this.tracks.findIndex(track => track.id === id);
-    if (index === -1 || (!this.tracks[index].src && !this.tracks[index].youtubeVideoId)) {
+    if (index === -1) {
       throw new Error('The selected audio track could not be found.');
     }
 
@@ -285,6 +297,15 @@ class RetroAudioEngine {
     if (track.localFile) URL.revokeObjectURL(track.src);
 
     this.tracks.splice(index, 1);
+    if (this.tracks.length === 0) {
+      this.currentTrackIndex = -1;
+      this.trackTime = 0;
+      this.trackDuration = 0;
+      this.currentChordStep = 0;
+      this.beatStep = 0;
+      return { track, activeTrack: null, wasCurrent };
+    }
+
     if (index < this.currentTrackIndex) {
       this.currentTrackIndex--;
     } else if (wasCurrent) {
@@ -292,14 +313,75 @@ class RetroAudioEngine {
     }
 
     const activeTrack = this.getCurrentTrack();
-    this.trackTime = activeTrack.currentTime || 0;
-    this.trackDuration = activeTrack.duration || 0;
+    this.trackTime = activeTrack ? (activeTrack.currentTime || 0) : 0;
+    this.trackDuration = activeTrack ? (activeTrack.duration || 0) : 0;
     this.currentChordStep = 0;
     this.beatStep = 0;
     return { track, activeTrack, wasCurrent };
   }
 
-  async addLocalTrack(file) {
+  async clearAllTracks() {
+    this.stop();
+    if (this.audio) {
+      this.audio.pause();
+      this.audioTrackId = null;
+      this.audio.removeAttribute('src');
+      this.audio.load();
+    }
+
+    this.tracks.forEach(track => {
+      if (track.localFile && track.src) {
+        URL.revokeObjectURL(track.src);
+      }
+    });
+
+    const db = await this.openLocalTrackDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(['tracks', 'youtubeTracks', 'hiddenTracks'], 'readwrite');
+        transaction.objectStore('tracks').clear();
+        transaction.objectStore('youtubeTracks').clear();
+        const hiddenStore = transaction.objectStore('hiddenTracks');
+        this.defaultTrackIds.forEach(id => hiddenStore.put({ id }));
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error('Could not clear the music library.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Clearing the music library was aborted.'));
+      });
+    } finally {
+      db.close();
+    }
+
+    this.tracks = [];
+    this.currentTrackIndex = -1;
+    this.trackTime = 0;
+    this.trackDuration = 0;
+    this.currentChordStep = 0;
+    this.beatStep = 0;
+  }
+
+  normalizeCategoryKey(categoryInput) {
+    const cleaned = String(categoryInput || '').trim().replace(/\s+/g, ' ');
+    if (!cleaned) return 'new';
+    const lower = cleaned.toLowerCase();
+    if (lower === 'modern pop') return 'modern';
+    return lower;
+  }
+
+  getCategoryLabel(categoryInput) {
+    const cleaned = String(categoryInput || '').trim().replace(/\s+/g, ' ');
+    const key = this.normalizeCategoryKey(cleaned);
+    const defaultLabels = {
+      classic: 'Classic',
+      '90s': '90s',
+      new: 'New',
+      instrumental: 'Instrumental',
+      modern: 'Modern pop'
+    };
+    if (defaultLabels[key]) return defaultLabels[key];
+    return cleaned || 'New';
+  }
+
+  async addLocalTrack(file, category = 'new') {
     if (!file || typeof file.name !== 'string') {
       throw new Error('Choose an audio file to add.');
     }
@@ -307,6 +389,8 @@ class RetroAudioEngine {
       throw new Error(`"${file.name}" is not a supported audio file.`);
     }
 
+    const normalizedCategory = this.normalizeCategoryKey(category);
+    const categoryLabel = this.getCategoryLabel(category);
     const filename = file.name.replace(/\.[^.]+$/, '');
     const parts = filename.split(/\s+-\s+/);
     const title = parts.length > 1 ? parts.slice(1).join(' - ') : filename;
@@ -318,7 +402,8 @@ class RetroAudioEngine {
       id: `local-${idPart}`,
       title,
       artist,
-      genre: 'Local',
+      category: normalizedCategory,
+      genre: categoryLabel,
       likes: '+ 0',
       duration: 0,
       currentTime: 0,
@@ -342,6 +427,7 @@ class RetroAudioEngine {
       id: record.id,
       title: record.title,
       artist: record.artist,
+      category: record.category,
       genre: record.genre,
       likes: record.likes,
       duration: record.duration,
@@ -350,10 +436,15 @@ class RetroAudioEngine {
       localFile: true
     };
     this.tracks.push(track);
+    if (this.tracks.length === 1) {
+      this.currentTrackIndex = 0;
+      this.trackTime = 0;
+      this.trackDuration = track.duration || 0;
+    }
     return track;
   }
 
-  async addYoutubeTrack(urlValue, titleValue = '', artistValue = '') {
+  async addYoutubeTrack(urlValue, titleValue = '', artistValue = '', category = 'new') {
     let url;
     try {
       url = new URL(urlValue);
@@ -378,11 +469,14 @@ class RetroAudioEngine {
       throw new Error('That YouTube video is already in your library.');
     }
 
+    const normalizedCategory = this.normalizeCategoryKey(category);
+    const categoryLabel = this.getCategoryLabel(category);
     const record = {
       id: `youtube-${videoId}`,
       title: titleValue.trim() || `YouTube video ${videoId}`,
       artist: artistValue.trim() ? `by ${artistValue.trim()}` : 'YouTube',
-      genre: 'YouTube',
+      category: normalizedCategory,
+      genre: categoryLabel,
       likes: '+ 0',
       duration: 0,
       currentTime: 0,
@@ -403,6 +497,11 @@ class RetroAudioEngine {
     }
 
     this.tracks.push(record);
+    if (this.tracks.length === 1) {
+      this.currentTrackIndex = 0;
+      this.trackTime = 0;
+      this.trackDuration = record.duration || 0;
+    }
     return record;
   }
 
@@ -566,6 +665,9 @@ class RetroAudioEngine {
    * Play / Pause toggle with analog motor spin-up / spin-down pitch glide
    */
   start() {
+    const track = this.getCurrentTrack();
+    if (!track) return;
+
     this.initContext();
     this.isPlaying = true;
 
@@ -573,8 +675,6 @@ class RetroAudioEngine {
       clearTimeout(this.stepTimer);
       this.stepTimer = null;
     }
-
-    const track = this.getCurrentTrack();
 
     if (track.youtubeVideoId) {
       // YouTube audio is handled externally by the IFrame API player in app.js.
@@ -800,9 +900,11 @@ class RetroAudioEngine {
   }
 
   seek(percent) {
+    const track = this.getCurrentTrack();
+    if (!track) return;
     const position = Math.max(0, Math.min(1, percent)) * this.trackDuration;
     this.trackTime = position;
-    if (this.getCurrentTrack().src && this.audio && Number.isFinite(this.audio.duration)) {
+    if (track.src && this.audio && Number.isFinite(this.audio.duration)) {
       this.audio.currentTime = position;
     }
   }
@@ -812,15 +914,15 @@ class RetroAudioEngine {
   }
 
   getCurrentTrack() {
-    return this.tracks[this.currentTrackIndex];
+    return this.tracks[this.currentTrackIndex] || null;
   }
 
   selectTrackById(id) {
     const idx = this.tracks.findIndex(t => t.id === id);
     if (idx !== -1) {
       this.currentTrackIndex = idx;
-      this.trackTime = this.tracks[idx].currentTime;
-      this.trackDuration = this.tracks[idx].duration;
+      this.trackTime = this.tracks[idx].currentTime || 0;
+      this.trackDuration = this.tracks[idx].duration || 0;
       this.currentChordStep = 0;
       this.beatStep = 0;
       this.loadAudioTrack(this.tracks[idx]);
@@ -830,10 +932,11 @@ class RetroAudioEngine {
   }
 
   nextTrack() {
+    if (this.tracks.length === 0) return null;
     this.currentTrackIndex = (this.currentTrackIndex + 1) % this.tracks.length;
     const track = this.tracks[this.currentTrackIndex];
     this.trackTime = 0;
-    this.trackDuration = track.duration;
+    this.trackDuration = track.duration || 0;
     this.currentChordStep = 0;
     this.beatStep = 0;
     this.loadAudioTrack(track);
@@ -841,10 +944,11 @@ class RetroAudioEngine {
   }
 
   prevTrack() {
+    if (this.tracks.length === 0) return null;
     this.currentTrackIndex = (this.currentTrackIndex - 1 + this.tracks.length) % this.tracks.length;
     const track = this.tracks[this.currentTrackIndex];
     this.trackTime = 0;
-    this.trackDuration = track.duration;
+    this.trackDuration = track.duration || 0;
     this.currentChordStep = 0;
     this.beatStep = 0;
     this.loadAudioTrack(track);

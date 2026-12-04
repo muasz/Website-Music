@@ -1161,7 +1161,8 @@ body {
   flex-wrap: wrap;
 }
 
-.youtube-add-btn {
+.youtube-add-btn,
+.clear-tracks-btn {
   border: 0;
   padding: 0;
   background: transparent;
@@ -1169,8 +1170,13 @@ body {
   cursor: pointer;
 }
 
+.clear-tracks-btn:hover {
+  color: #8d2020;
+}
+
 .youtube-add-btn:focus-visible,
-.add-track-btn:focus-visible {
+.add-track-btn:focus-visible,
+.clear-tracks-btn:focus-visible {
   outline: 2px solid #121316;
   outline-offset: 4px;
 }
@@ -1394,6 +1400,54 @@ body {
   margin-left: 2px;
 }
 
+.card-fav-btn {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(13, 14, 16, 0.85);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: var(--transition-smooth);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.card-fav-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.album-card:hover .card-fav-btn,
+.card-fav-btn:focus-visible,
+.card-fav-btn.is-fav {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.card-fav-btn.is-fav {
+  background: #111215;
+  border-color: rgba(255, 255, 255, 0.85);
+  color: #ff4757;
+}
+
+.card-fav-btn:hover {
+  transform: scale(1.08);
+}
+
+.card-fav-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
 .card-remove-track {
   position: absolute;
   top: 10px;
@@ -1462,6 +1516,52 @@ body {
   line-height: 1.4;
 }
 
+.empty-library-state {
+  width: 100%;
+  min-height: 210px;
+  border: 1.5px dashed #8e939c;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 20px;
+  gap: 10px;
+}
+
+.empty-library-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #121316;
+}
+
+.empty-library-desc {
+  font-size: 12.5px;
+  color: #5c6068;
+  max-width: 320px;
+  line-height: 1.45;
+}
+
+.empty-filter-btn {
+  margin-top: 4px;
+  background: #111215;
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  padding: 8px 16px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.empty-filter-btn:hover {
+  background: #2b2e34;
+  transform: translateY(-1px);
+}
+
 /* ==========================================================================
    FAVORITE PLAYLISTS SECTION
    ========================================================================== */
@@ -1487,6 +1587,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.playlist-empty {
+  padding: 16px 14px;
+  border: 1.5px dashed #9da2ab;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.24);
+  font-size: 12.5px;
+  color: #5c6068;
+  text-align: center;
 }
 
 .playlist-row {
@@ -1637,7 +1749,8 @@ body {
   font-weight: 700;
 }
 
-.youtube-track-form input {
+.youtube-track-form input,
+.youtube-track-form select {
   width: 100%;
   min-height: 42px;
   padding: 9px 12px;
@@ -1648,7 +1761,8 @@ body {
   font: inherit;
 }
 
-.youtube-track-form input:focus-visible {
+.youtube-track-form input:focus-visible,
+.youtube-track-form select:focus-visible {
   outline: 2px solid #121316;
   outline-offset: 2px;
 }

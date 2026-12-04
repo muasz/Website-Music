@@ -227,7 +227,7 @@
               <!-- Track Title & Comments Counter -->
               <div class="track-header">
                 <div class="title-wrap">
-                  <h1 class="pixel-text track-title" id="currentTrackTitle">The Suffering</h1>
+                  <h1 class="pixel-text track-title" id="currentTrackTitle">Loading...</h1>
                 </div>
                 
                 <!-- Comments / Likes Badge -->
@@ -235,26 +235,26 @@
                   <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                   </svg>
-                  <span class="badge-num" id="likeCount">+ 392</span>
+                  <span class="badge-num" id="likeCount">+ 0</span>
                 </button>
               </div>
 
               <!-- Genre Pill & Artist Info -->
               <div class="track-sub-info">
-                <span class="genre-pill pixel-text" id="currentTrackGenre">Classic</span>
-                <span class="track-artist-label" id="currentTrackArtist">by Coheed & Cambria</span>
+                <span class="genre-pill pixel-text" id="currentTrackGenre">---</span>
+                <span class="track-artist-label" id="currentTrackArtist">...</span>
               </div>
 
               <!-- Waveform Progress Bar with Timers -->
               <div class="waveform-container" id="waveformContainer">
-                <span class="time-label current-time mono-text" id="currentTimeLabel">1:54</span>
+                <span class="time-label current-time mono-text" id="currentTimeLabel">0:00</span>
                 
                 <!-- Dynamic Interactive Waveform Bars -->
                 <div class="waveform-bars" id="waveformBars" title="Click anywhere to seek">
                   <!-- Bars are dynamically injected via JS, or fall back to CSS bars -->
                 </div>
 
-                <span class="time-label total-time mono-text" id="totalTimeLabel">3:35</span>
+                <span class="time-label total-time mono-text" id="totalTimeLabel">0:00</span>
               </div>
 
               <!-- Main Playback Controls Bar -->
@@ -335,12 +335,14 @@
                 <input id="trackFileInput" class="track-file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.webm" multiple>
                 <label class="view-all-link pixel-text add-track-btn" id="addTrackBtn" for="trackFileInput">+ Add files</label>
                 <button class="view-all-link pixel-text youtube-add-btn" id="addYoutubeTrackBtn" type="button">+ YouTube link</button>
+                <button class="view-all-link pixel-text clear-tracks-btn" id="clearAllTracksBtn" type="button">Clear all</button>
               </div>
             </div>
 
             <!-- Categories Horizontal Pills -->
             <div class="category-pills" id="categoryPillsList">
-              <button class="cat-pill active pixel-text" data-category="classic">Classic</button>
+              <button class="cat-pill active pixel-text" data-category="all">All</button>
+              <button class="cat-pill pixel-text" data-category="classic">Classic</button>
               <button class="cat-pill pixel-text" data-category="90s">90s</button>
               <button class="cat-pill pixel-text" data-category="new">New</button>
               <button class="cat-pill pixel-text" data-category="instrumental">Instrumental</button>
@@ -348,142 +350,13 @@
             </div>
 
             <!-- Album Cards Row / Carousel -->
-            <div class="album-cards-row" id="albumCardsRow" role="region" aria-label="Album tracks" tabindex="0">
-              
-              <!-- Card 1: Daily Chaos -->
-              <article class="album-card" data-track-id="daily-chaos">
-                <div class="card-art-frame">
-                  <div class="card-img art-striped-shirt">
-                    <!-- Stylized SVG silhouette / artwork in theme -->
-                    <div class="art-overlay-glitch"></div>
-                    <button class="card-quick-play" title="Play Daily Chaos">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="8 5 19 12 8 19 8 5"></polygon>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-title">Daily Chaos</h3>
-                  <p class="card-artist">by Emily Bryan</p>
-                </div>
-              </article>
-
-              <!-- Card 2: Simple Things -->
-              <article class="album-card active-card" data-track-id="the-suffering">
-                <div class="card-art-frame">
-                  <div class="card-img art-graffiti-live">
-                    <div class="art-overlay-glitch"></div>
-                    <button class="card-quick-play" title="Play Simple Things">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="8 5 19 12 8 19 8 5"></polygon>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-title">Simple Things</h3>
-                  <p class="card-artist">by Ryan Poppin</p>
-                </div>
-              </article>
-
-              <!-- Card 3: Not so good -->
-              <article class="album-card" data-track-id="not-so-good">
-                <div class="card-art-frame">
-                  <div class="card-img art-circle-silhouette">
-                    <div class="art-overlay-glitch"></div>
-                    <button class="card-quick-play" title="Play Not so good">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="8 5 19 12 8 19 8 5"></polygon>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-title">Not so good</h3>
-                  <p class="card-artist">by Bryan Thomas</p>
-                </div>
-              </article>
-
-              <!-- Card 4: Disenchanted -->
-              <article class="album-card" data-track-id="disenchanted">
-                <div class="card-art-frame">
-                  <div class="card-img art-graffiti-live">
-                    <div class="art-overlay-glitch"></div>
-                    <button class="card-quick-play" title="Play Disenchanted">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="8 5 19 12 8 19 8 5"></polygon>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-title">Disenchanted</h3>
-                  <p class="card-artist">by My Chemical Romance</p>
-                </div>
-              </article>
-
-              <!-- Card 5: Can't Help Falling in Love -->
-              <article class="album-card" data-track-id="cant-help-falling-in-love">
-                <div class="card-art-frame">
-                  <div class="card-img art-circle-silhouette">
-                    <div class="art-overlay-glitch"></div>
-                    <button class="card-quick-play" title="Play Can't Help Falling in Love">
-                      <svg viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="8 5 19 12 8 19 8 5"></polygon>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="card-info">
-                  <h3 class="card-title">Can't Help Falling in Love</h3>
-                  <p class="card-artist">by Elvis Presley</p>
-                </div>
-              </article>
-
-            </div>
+            <div class="album-cards-row" id="albumCardsRow" role="region" aria-label="Album tracks" tabindex="0"></div>
 
             <!-- Favorite Playlists Section -->
             <div class="playlists-section">
-              <h3 class="playlists-title">Favorite Playlists <span class="playlist-count">(4)</span></h3>
+              <h3 class="playlists-title">Favorite Playlists <span class="playlist-count" id="favoritePlaylistCount">(0)</span></h3>
               
-              <div class="playlist-list" id="playlistList">
-                
-                <!-- Playlist Item 1 -->
-                <div class="playlist-row" data-playlist-id="eren-1">
-                  <div class="playlist-thumb">
-                    <div class="avatar-silhouette"></div>
-                  </div>
-                  <div class="playlist-meta">
-                    <h4 class="playlist-name">Best of Eren</h4>
-                    <p class="playlist-count-label">32 songs in this list</p>
-                  </div>
-                  <button class="playlist-play-btn" title="Play Playlist" aria-label="Play Best of Eren">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"></polygon>
-                    </svg>
-                  </button>
-                </div>
-
-                <!-- Playlist Item 2 -->
-                <div class="playlist-row" data-playlist-id="eren-2">
-                  <div class="playlist-thumb">
-                    <div class="avatar-silhouette"></div>
-                  </div>
-                  <div class="playlist-meta">
-                    <h4 class="playlist-name">Best of Eren</h4>
-                    <p class="playlist-count-label">32 songs in this list</p>
-                  </div>
-                  <button class="playlist-play-btn" title="Play Playlist" aria-label="Play Best of Eren">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="12" cy="12" r="10"></circle>
-                      <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"></polygon>
-                    </svg>
-                  </button>
-                </div>
-
-              </div>
+              <div class="playlist-list" id="playlistList"></div>
             </div>
 
           </section>
@@ -500,10 +373,39 @@
           <input id="youtubeTitleInput" name="title" type="text" maxlength="120" placeholder="Title">
           <label for="youtubeArtistInput">Artist or channel (optional)</label>
           <input id="youtubeArtistInput" name="artist" type="text" maxlength="120" placeholder="Artist / channel">
+          <label for="youtubeCategoryInput">Music category</label>
+          <select id="youtubeCategoryInput" name="category">
+            <option value="Classic">Classic</option>
+            <option value="90s">90s</option>
+            <option value="Instrumental">Instrumental</option>
+            <option value="Modern pop">Modern pop</option>
+            <option value="__custom__">+ New category...</option>
+          </select>
+          <input id="youtubeCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new category name (e.g. Lo-Fi, Jazz)">
           <p>Plays online through YouTube. This link is saved in this browser only; some videos may not allow embedding.</p>
           <div class="youtube-dialog-actions">
             <button type="button" class="youtube-dialog-cancel" id="cancelYoutubeTrackBtn">Cancel</button>
             <button type="submit" class="youtube-dialog-submit">Add link</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog class="youtube-track-dialog" id="localTrackCategoryDialog">
+        <form class="youtube-track-form" id="localTrackCategoryForm">
+          <h2 class="pixel-text">Select category</h2>
+          <p id="localFilesSummary">Choose an existing category or create a new one.</p>
+          <label for="localCategoryInput">Music category</label>
+          <select id="localCategoryInput" name="category">
+            <option value="Classic">Classic</option>
+            <option value="90s">90s</option>
+            <option value="Instrumental">Instrumental</option>
+            <option value="Modern pop">Modern pop</option>
+            <option value="__custom__">+ New category...</option>
+          </select>
+          <input id="localCustomCategoryInput" class="hidden" type="text" maxlength="40" placeholder="Enter new category name (e.g. Lo-Fi, Jazz)">
+          <div class="youtube-dialog-actions">
+            <button type="button" class="youtube-dialog-cancel" id="cancelLocalTrackBtn">Cancel</button>
+            <button type="submit" class="youtube-dialog-submit">Add files</button>
           </div>
         </form>
       </dialog>

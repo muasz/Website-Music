@@ -56,18 +56,29 @@ document.addEventListener('DOMContentLoaded', () => {
   const soundFxToggle = document.getElementById('soundFxToggle');
   const volumeSlider = document.getElementById('volumeSlider');
 
-  const categoryPills = document.querySelectorAll('.cat-pill');
+  const categoryPillsList = document.getElementById('categoryPillsList');
+  const getCategoryPills = () => categoryPillsList.querySelectorAll('.cat-pill');
   const albumCardsRow = document.getElementById('albumCardsRow');
   const addTrackBtn = document.getElementById('addTrackBtn');
   const addYoutubeTrackBtn = document.getElementById('addYoutubeTrackBtn');
+  const clearAllTracksBtn = document.getElementById('clearAllTracksBtn');
   const trackFileInput = document.getElementById('trackFileInput');
   const youtubeTrackDialog = document.getElementById('youtubeTrackDialog');
   const youtubeTrackForm = document.getElementById('youtubeTrackForm');
   const youtubeUrlInput = document.getElementById('youtubeUrlInput');
   const youtubeTitleInput = document.getElementById('youtubeTitleInput');
   const youtubeArtistInput = document.getElementById('youtubeArtistInput');
+  const youtubeCategoryInput = document.getElementById('youtubeCategoryInput');
+  const youtubeCustomCategoryInput = document.getElementById('youtubeCustomCategoryInput');
   const cancelYoutubeTrackBtn = document.getElementById('cancelYoutubeTrackBtn');
-  const playlistRows = document.querySelectorAll('.playlist-row');
+  const localTrackCategoryDialog = document.getElementById('localTrackCategoryDialog');
+  const localTrackCategoryForm = document.getElementById('localTrackCategoryForm');
+  const localFilesSummary = document.getElementById('localFilesSummary');
+  const localCategoryInput = document.getElementById('localCategoryInput');
+  const localCustomCategoryInput = document.getElementById('localCustomCategoryInput');
+  const cancelLocalTrackBtn = document.getElementById('cancelLocalTrackBtn');
+  const playlistList = document.getElementById('playlistList');
+  const favoritePlaylistCount = document.getElementById('favoritePlaylistCount');
   const toastPopup = document.getElementById('toastPopup');
   const toastMsg = document.getElementById('toastMsg');
   const searchInput = document.getElementById('searchInput');
@@ -80,8 +91,27 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentRpm = 33;
   let isShuffle = false;
   let isRepeat = false;
+  let activeSidebarTab = 'home';
   let baseWaveHeights = [];
   const TOTAL_BARS = 44;
+  const FAVORITES_STORAGE_KEY = 'music2d-favorites';
+  const favoriteTrackIds = new Set(
+    (() => {
+      try {
+        return JSON.parse(localStorage.getItem(FAVORITES_STORAGE_KEY) || '[]');
+      } catch {
+        return [];
+      }
+    })()
+  );
+
+  function saveFavorites() {
+    try {
+      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify([...favoriteTrackIds]));
+    } catch (error) {
+      console.error('Could not save favorites:', error);
+    }
+  }
 
   // Format seconds to mm:ss
   function formatTime(seconds) {
@@ -113,10 +143,12 @@ document.addEventListener('DOMContentLoaded', () => {
       // Click to seek
       bar.addEventListener('click', (e) => {
         e.stopPropagation();
+        const track = engine.getCurrentTrack();
+        if (!track) return;
         const percent = (i + 1) / TOTAL_BARS;
         engine.seek(percent);
         // Also seek the YouTube player if applicable
-        if (engine.getCurrentTrack().youtubeVideoId && _ytPlayer && typeof _ytPlayer.seekTo === 'function') {
+        if (track.youtubeVideoId && _ytPlayer && typeof _ytPlayer.seekTo === 'function') {
           _ytPlayer.seekTo(engine.trackTime, true);
         }
         updateProgressUI();
@@ -129,6 +161,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateProgressUI() {
     const track = engine.getCurrentTrack();
+    if (!track) {
+      currentTimeLabel.textContent = '0:00';
+      totalTimeLabel.textContent = '0:00';
+      waveformBarsContainer.querySelectorAll('.wave-bar').forEach(bar => {
+        bar.classList.remove('played');
+      });
+      return;
+    }
+
     const duration = engine.trackDuration || track.duration;
     const current = Math.min(engine.trackTime, duration);
     const progressPercent = duration > 0 ? current / duration : 0;
@@ -217,9 +258,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function ensureYtPlayer(videoId, autoplay) {
     _ytPendingAutoplay = autoplay;
 
+    if (!_ytPlayerReady && window.YT && typeof window.YT.Player === 'function') {
+      _ytPlayerReady = true;
+    }
+
     if (!_ytPlayerReady) {
       // API not ready yet — retry shortly
-      setTimeout(() => ensureYtPlayer(videoId, _ytPendingAutoplay), 300);
+      setTimeout(() => ensureYtPlayer(videoId, _ytPendingAutoplay), 250);
       return;
     }
 
@@ -270,7 +315,12 @@ document.addEventListener('DOMContentLoaded', () => {
       _ytCurrentVideoId = videoId;
     } else if (autoplay) {
       // Same video, just ensure it's playing
-      if (typeof _ytPlayer.getPlayerState === 'function' && _ytPlayer.getPlayerState() !== 1) {
+      if (typeof _ytPlayer.getPlayerState === 'function') {
+        const state = _ytPlayer.getPlayerState();
+        if (state !== 1 && state !== 3) {
+          _ytPlayer.playVideo();
+        }
+      } else {
         _ytPlayer.playVideo();
       }
     }
@@ -292,7 +342,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast(messages[event.data] || fallback);
   }
 
-  /** Handles YT player state changes (ended, etc.) */
+  /** Handles YT player state changes (ended, buffering, cued, playing) */
   function onYtStateChange(event) {
     // YT.PlayerState.ENDED = 0
     if (event.data === 0) {
@@ -304,9 +354,19 @@ document.addEventListener('DOMContentLoaded', () => {
         // Auto-advance to the next track
         setPlayState(false);
         const track = engine.nextTrack();
-        loadTrackMeta(track, false);
-        setPlayState(true);
+        if (track) {
+          loadTrackMeta(track, Boolean(track.youtubeVideoId));
+          setPlayState(true);
+        }
       }
+    }
+    // YT.PlayerState.BUFFERING = 3
+    if (event.data === 3 && isPlaying) {
+      showToast('Buffering YouTube audio...');
+    }
+    // YT.PlayerState.CUED = 5 — if user already hit play, start immediately once cued
+    if (event.data === 5 && (_ytPendingAutoplay || isPlaying) && _ytPlayer) {
+      _ytPlayer.playVideo();
     }
     // YT.PlayerState.PLAYING = 1 — sync duration and speed/volume once playing
     if (event.data === 1 && _ytPlayer) {
@@ -345,8 +405,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function setPlayState(play) {
-    isPlaying = play;
     const track = engine.getCurrentTrack();
+    if (play && !track) {
+      isPlaying = false;
+      showToast('No songs in library. Add a song first.');
+      return;
+    }
+
+    isPlaying = play;
 
     if (isPlaying) {
       // Turntable animation — runs for ALL track types including YouTube
@@ -364,7 +430,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // engine.start() handles crackle + local audio (for YouTube: crackle only)
       engine.start();
-      if (track.youtubeVideoId) {
+      if (track && track.youtubeVideoId) {
         ensureYtPlayer(track.youtubeVideoId, true);
         startYtTimeSync();
       }
@@ -377,7 +443,7 @@ document.addEventListener('DOMContentLoaded', () => {
       iconPause.classList.add('hidden');
       iconPlay.classList.remove('hidden');
 
-      if (track.youtubeVideoId) {
+      if (track && track.youtubeVideoId) {
         if (_ytPlayer && typeof _ytPlayer.pauseVideo === 'function') _ytPlayer.pauseVideo();
         stopYtTimeSync();
       }
@@ -387,19 +453,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Master Play/Pause button
   masterPlayBtn.addEventListener('click', () => {
-    setPlayState(!isPlaying);
     const track = engine.getCurrentTrack();
+    if (!track) {
+      showToast('No songs in library. Add a song first.');
+      return;
+    }
+    setPlayState(!isPlaying);
     showToast(isPlaying ? `Playing: ${track.title}` : 'Playback Paused');
   });
 
   // Previous & Next Track
   function navigateTrack(direction) {
+    if (engine.tracks.length === 0) {
+      showToast('No songs in library.');
+      return;
+    }
     const shouldResume = isPlaying;
     setPlayState(false);
     const track = direction === 'previous' ? engine.prevTrack() : engine.nextTrack();
-    loadTrackMeta(track, false);
+    if (!track) return;
+    loadTrackMeta(track, shouldResume && Boolean(track.youtubeVideoId));
     if (shouldResume) setPlayState(true);
-    showToast(`Track: ${track.title}`);
+    showToast(shouldResume && track.youtubeVideoId ? `Loading YouTube: ${track.title}` : `Track: ${track.title}`);
   }
 
   prevBtn.addEventListener('click', () => navigateTrack('previous'));
@@ -419,7 +494,26 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Track Meta Update
+  function renderEmptyPlayerState() {
+    currentTrackTitle.textContent = 'No Songs';
+    currentTrackArtist.textContent = 'Library is empty';
+    currentTrackGenre.textContent = 'Empty';
+    likeCount.textContent = '+ 0';
+    labelCode.textContent = '---';
+    playerColumn.classList.remove('youtube-active');
+    stopYtTimeSync();
+    if (_ytPlayer && _ytInstanceReady && typeof _ytPlayer.pauseVideo === 'function') {
+      _ytPlayer.pauseVideo();
+    }
+    updateProgressUI();
+  }
+
   function loadTrackMeta(track, autoplayYoutube = false) {
+    if (!track) {
+      renderEmptyPlayerState();
+      return;
+    }
+
     currentTrackTitle.textContent = track.title;
     currentTrackArtist.textContent = track.artist;
     currentTrackGenre.textContent = track.genre;
@@ -472,13 +566,21 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       strobeIndicator.classList.add('active');
       strobeIndicator.classList.remove('inactive');
-      showToast('Turntable Motor: ON (Ready)');
-      setPlayState(true);
+      if (engine.getCurrentTrack()) {
+        showToast('Turntable Motor: ON (Ready)');
+        setPlayState(true);
+      } else {
+        showToast('Turntable Motor: ON (No song loaded)');
+      }
     }
   });
 
   // Click direct on Vinyl disc to toggle spin
   vinylRecord.addEventListener('click', () => {
+    if (!engine.getCurrentTrack()) {
+      showToast('No songs in library. Add a song first.');
+      return;
+    }
     setPlayState(!isPlaying);
   });
 
@@ -548,6 +650,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   likeCounterBtn.addEventListener('click', () => {
     const track = engine.getCurrentTrack();
+    if (!track) return;
     let currentNum = parseInt(track.likes.replace(/[^0-9]/g, '')) || 392;
     currentNum += 1;
     track.likes = `+ ${currentNum}`;
@@ -560,47 +663,170 @@ document.addEventListener('DOMContentLoaded', () => {
   // ==========================================================================
   // CATEGORIES & CAROUSEL INTERACTIVITY
   // ==========================================================================
-  categoryPills.forEach(pill => {
-    pill.addEventListener('click', () => {
-      categoryPills.forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      const category = pill.dataset.category;
-      filterCardsByCategory(category);
-      showToast(`Filter: ${pill.textContent}`);
-    });
+  categoryPillsList.addEventListener('click', (e) => {
+    const pill = e.target.closest('.cat-pill');
+    if (!pill) return;
+
+    getCategoryPills().forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    const category = pill.dataset.category;
+    filterCardsByCategory(category);
+    showToast(`Filter: ${pill.textContent}`);
   });
 
-  function filterCardsByCategory(category) {
-    getAlbumCards().forEach(card => {
-      if (category === 'classic') {
-        card.style.display = 'flex';
-      } else if (category === '90s') {
-        const title = card.querySelector('.card-title')?.textContent.toLowerCase();
-        card.style.display = title.includes('daily') ? 'flex' : 'none';
-      } else if (category === 'instrumental') {
-        const title = card.querySelector('.card-title')?.textContent.toLowerCase();
-        card.style.display = title.includes('not so') ? 'flex' : 'none';
-      } else {
-        card.style.display = 'flex';
+  function ensureCategoryPill(categoryKey, categoryLabel) {
+    if (!categoryKey || categoryKey === 'all') return;
+    const existing = Array.from(getCategoryPills()).find(p => p.dataset.category === categoryKey);
+    if (!existing) {
+      const btn = document.createElement('button');
+      btn.className = 'cat-pill pixel-text';
+      btn.type = 'button';
+      btn.dataset.category = categoryKey;
+      btn.textContent = categoryLabel || categoryKey;
+      categoryPillsList.appendChild(btn);
+    }
+
+    [youtubeCategoryInput, localCategoryInput].forEach(selectEl => {
+      if (!selectEl || !categoryLabel) return;
+      const hasOption = Array.from(selectEl.options).some(
+        opt => opt.value !== '__custom__' && opt.value.toLowerCase() === categoryLabel.toLowerCase()
+      );
+      if (!hasOption) {
+        const option = document.createElement('option');
+        option.value = categoryLabel;
+        option.textContent = categoryLabel;
+        const customOpt = selectEl.querySelector('option[value="__custom__"]');
+        selectEl.insertBefore(option, customOpt || null);
       }
     });
   }
 
-  function addSavedTrackCard(track) {
-    const template = albumCardsRow.querySelector('.album-card');
-    if (!template) {
-      throw new Error('Cannot add a track card because the album carousel is empty.');
+  function getTrackCategory(track) {
+    if (track.category) return engine.normalizeCategoryKey(track.category);
+    const genre = (track.genre || '').toLowerCase();
+    if (genre === 'classic' || genre === 'rock') return 'classic';
+    if (genre === '90s') return '90s';
+    if (genre === 'instrumental') return 'instrumental';
+    if (genre === 'modern pop' || genre === 'modern') return 'modern';
+    return genre || 'new';
+  }
+
+  function updateEmptyFilterState(titleText, descText) {
+    const existingFilterEmpty = albumCardsRow.querySelector('.empty-filter-state');
+    if (engine.tracks.length === 0) {
+      if (existingFilterEmpty) existingFilterEmpty.remove();
+      return;
     }
 
-    const card = template.cloneNode(true);
+    const visibleCards = Array.from(getAlbumCards()).filter(card => card.style.display !== 'none');
+    if (visibleCards.length === 0) {
+      if (!existingFilterEmpty) {
+        const box = document.createElement('div');
+        box.className = 'empty-library-state empty-filter-state';
+        box.innerHTML = `
+          <h3 class="pixel-text empty-library-title"></h3>
+          <p class="empty-library-desc"></p>
+          <button type="button" class="empty-filter-btn">Show all songs</button>
+        `;
+        box.querySelector('.empty-filter-btn').addEventListener('click', () => {
+          searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          activeSidebarTab = 'home';
+          sideBtns.forEach(b => b.classList.toggle('active', b.dataset.tab === 'home'));
+          getCategoryPills().forEach(p => p.classList.toggle('active', p.dataset.category === 'all'));
+          filterCardsByCategory('all');
+        });
+        albumCardsRow.appendChild(box);
+      }
+      const targetBox = albumCardsRow.querySelector('.empty-filter-state');
+      targetBox.querySelector('.empty-library-title').textContent = titleText;
+      targetBox.querySelector('.empty-library-desc').textContent = descText;
+    } else if (existingFilterEmpty) {
+      existingFilterEmpty.remove();
+    }
+  }
+
+  function filterCardsByCategory(category) {
+    getAlbumCards().forEach(card => {
+      if (category === 'all') {
+        card.style.display = 'flex';
+      } else {
+        card.style.display = card.dataset.category === category ? 'flex' : 'none';
+      }
+    });
+
+    const activePillLabel = document.querySelector(`.cat-pill[data-category="${category}"]`)?.textContent || category;
+    updateEmptyFilterState(
+      `No songs in "${activePillLabel}"`,
+      `No tracks match the ${activePillLabel} category yet. Add a song or switch back to All.`
+    );
+  }
+
+  const ART_CLASSES = ['art-striped-shirt', 'art-graffiti-live', 'art-circle-silhouette'];
+
+  function createAlbumCardElement(track, artIndex = 0) {
+    const card = document.createElement('article');
+    card.className = 'album-card';
     card.dataset.trackId = track.id;
-    card.dataset.source = track.youtubeVideoId ? 'youtube' : 'local';
-    card.classList.remove('active-card');
+    card.dataset.category = getTrackCategory(track);
+    card.dataset.source = track.youtubeVideoId ? 'youtube' : (track.src ? 'local' : 'synth');
+
+    const artClass = ART_CLASSES[artIndex % ART_CLASSES.length];
+    card.innerHTML = `
+      <div class="card-art-frame">
+        <div class="card-img ${artClass}">
+          <div class="art-overlay-glitch"></div>
+          <button class="card-quick-play" title="Play ${track.title}">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="8 5 19 12 8 19 8 5"></polygon>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="card-info">
+        <h3 class="card-title"></h3>
+        <p class="card-artist"></p>
+      </div>
+    `;
     card.querySelector('.card-title').textContent = track.title;
     card.querySelector('.card-artist').textContent = track.artist;
-    card.querySelector('.card-quick-play').title = `Play ${track.title}`;
     addTrackSourceBadge(card, track);
+    addFavoriteTrackButton(card, track);
     addRemoveTrackButton(card, track);
+    return card;
+  }
+
+  function updateLibraryEmptyState() {
+    const hasTracks = engine.tracks.length > 0;
+    const existingEmpty = albumCardsRow.querySelector('.empty-library-state');
+
+    if (clearAllTracksBtn) {
+      clearAllTracksBtn.classList.toggle('hidden', !hasTracks);
+    }
+
+    if (!hasTracks) {
+      if (!existingEmpty) {
+        const emptyBox = document.createElement('div');
+        emptyBox.className = 'empty-library-state';
+        emptyBox.innerHTML = `
+          <h3 class="pixel-text empty-library-title">Library is Empty</h3>
+          <p class="empty-library-desc">All songs have been removed. Use + Add files or + YouTube link to add songs.</p>
+        `;
+        albumCardsRow.appendChild(emptyBox);
+      }
+    } else if (existingEmpty) {
+      existingEmpty.remove();
+    }
+  }
+
+  function addSavedTrackCard(track) {
+    const existingEmpty = albumCardsRow.querySelector('.empty-library-state');
+    if (existingEmpty) existingEmpty.remove();
+
+    const categoryKey = getTrackCategory(track);
+    ensureCategoryPill(categoryKey, track.genre || engine.getCategoryLabel(categoryKey));
+
+    const card = createAlbumCardElement(track, albumCardsRow.querySelectorAll('.album-card').length);
     albumCardsRow.appendChild(card);
 
     const query = searchInput.value.toLowerCase().trim();
@@ -608,21 +834,47 @@ document.addEventListener('DOMContentLoaded', () => {
       const searchableText = `${track.title} ${track.artist}`.toLowerCase();
       card.style.display = searchableText.includes(query) ? 'flex' : 'none';
     } else {
-      const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'classic';
-      if (activeCategory !== 'classic') filterCardsByCategory(activeCategory);
+      const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'all';
+      if (activeCategory !== 'all') filterCardsByCategory(activeCategory);
     }
+
+    updateLibraryEmptyState();
   }
 
   function addTrackSourceBadge(card, track) {
     if (card.querySelector('.track-source-badge')) return;
     const badge = document.createElement('span');
     badge.className = 'track-source-badge';
-    badge.textContent = track.youtubeVideoId ? 'ONLINE' : 'OFFLINE';
+    if (track.youtubeVideoId) {
+      badge.textContent = 'ONLINE';
+    } else if (track.src) {
+      badge.textContent = 'OFFLINE';
+    } else {
+      badge.textContent = 'SYNTH';
+    }
     card.querySelector('.card-info').appendChild(badge);
   }
 
+  function addFavoriteTrackButton(card, track) {
+    if (card.querySelector('.card-fav-btn')) return;
+
+    const isFav = favoriteTrackIds.has(track.id);
+    const button = document.createElement('button');
+    button.className = `card-fav-btn${isFav ? ' is-fav' : ''}`;
+    button.type = 'button';
+    button.title = isFav ? `Remove ${track.title} from Favorites` : `Add ${track.title} to Favorites`;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', String(isFav));
+    button.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="${isFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+      </svg>
+    `;
+    card.querySelector('.card-img').appendChild(button);
+  }
+
   function addRemoveTrackButton(card, track) {
-    if ((!track.src && !track.youtubeVideoId) || card.querySelector('.card-remove-track')) return;
+    if (card.querySelector('.card-remove-track')) return;
 
     const button = document.createElement('button');
     button.className = 'card-remove-track';
@@ -637,32 +889,114 @@ document.addEventListener('DOMContentLoaded', () => {
     const track = engine.tracks.find(item => item.id === card.dataset.trackId);
     if (track) {
       addTrackSourceBadge(card, track);
+      addFavoriteTrackButton(card, track);
       addRemoveTrackButton(card, track);
     }
   });
 
+  function toggleTrackFavorite(card, button) {
+    const track = engine.tracks.find(item => item.id === card.dataset.trackId);
+    if (!track) return;
+
+    const isNowFav = !favoriteTrackIds.has(track.id);
+    if (isNowFav) {
+      favoriteTrackIds.add(track.id);
+    } else {
+      favoriteTrackIds.delete(track.id);
+    }
+    saveFavorites();
+
+    button.classList.toggle('is-fav', isNowFav);
+    button.setAttribute('aria-pressed', String(isNowFav));
+    button.title = isNowFav ? `Remove ${track.title} from Favorites` : `Add ${track.title} to Favorites`;
+    button.setAttribute('aria-label', button.title);
+    const svg = button.querySelector('svg');
+    if (svg) svg.setAttribute('fill', isNowFav ? 'currentColor' : 'none');
+
+    const currentLikes = parseInt((track.likes || '+ 0').replace(/[^0-9]/g, ''), 10) || 0;
+    const updatedLikes = Math.max(0, currentLikes + (isNowFav ? 1 : -1));
+    track.likes = `+ ${updatedLikes}`;
+    if (engine.getCurrentTrack()?.id === track.id) {
+      likeCount.textContent = track.likes;
+    }
+
+    if (activeSidebarTab === 'favorites' && !isNowFav) {
+      card.style.display = 'none';
+      updateEmptyFilterState(
+        'No Favorite Songs',
+        'Click the ♥ button on any song card to add it to Favorites.'
+      );
+    }
+
+    renderFavoritePlaylists();
+    showToast(isNowFav ? `Favorited: ${track.title}` : `Unfavorited: ${track.title}`);
+  }
+
   async function removeTrackCard(card, button) {
     const track = engine.tracks.find(item => item.id === card.dataset.trackId);
-    if (!track || (!track.src && !track.youtubeVideoId)) return;
+    if (!track) return;
 
-    const removalMessage = track.youtubeVideoId
-      ? `Remove "${track.title}" from this browser's library? The YouTube video will not be affected.`
-      : `Remove "${track.title}" from the player? The original file on disk will not be deleted.`;
+    let removalMessage;
+    if (track.youtubeVideoId) {
+      removalMessage = `Remove "${track.title}" from this browser's library? The YouTube video will not be affected.`;
+    } else if (track.localFile || track.src) {
+      removalMessage = `Remove "${track.title}" from the player? The original file on disk will not be deleted.`;
+    } else {
+      removalMessage = `Remove "${track.title}" from the player?`;
+    }
+
     const confirmed = window.confirm(removalMessage);
     if (!confirmed) return;
 
     button.disabled = true;
-    if (engine.getCurrentTrack().id === track.id) setPlayState(false);
+    if (engine.getCurrentTrack()?.id === track.id) setPlayState(false);
     const result = await engine.removeAudioTrack(track.id);
+    if (favoriteTrackIds.delete(track.id)) {
+      saveFavorites();
+    }
     card.remove();
     if (result.wasCurrent) {
       loadTrackMeta(result.activeTrack);
     }
+    updateLibraryEmptyState();
+    renderFavoritePlaylists();
     showToast(`Removed: ${track.title}`);
+  }
+
+  if (clearAllTracksBtn) {
+    clearAllTracksBtn.addEventListener('click', async () => {
+      if (engine.tracks.length === 0) return;
+      const confirmed = window.confirm('Remove ALL songs from the player? Original files on disk and YouTube videos will not be deleted.');
+      if (!confirmed) return;
+
+      setPlayState(false);
+      try {
+        await engine.clearAllTracks();
+        favoriteTrackIds.clear();
+        saveFavorites();
+        getAlbumCards().forEach(card => card.remove());
+        renderEmptyPlayerState();
+        updateLibraryEmptyState();
+        renderFavoritePlaylists();
+        showToast('All songs removed from player.');
+      } catch (error) {
+        console.error('Could not clear all tracks:', error);
+        showToast('Could not remove all songs.');
+      }
+    });
   }
 
   // Click on album cards, including cards restored or added after page load.
   albumCardsRow.addEventListener('click', (e) => {
+    const favButton = e.target.closest('.card-fav-btn');
+    if (favButton) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = favButton.closest('.album-card');
+      toggleTrackFavorite(card, favButton);
+      return;
+    }
+
     const removeButton = e.target.closest('.card-remove-track');
     if (removeButton) {
       e.preventDefault();
@@ -685,20 +1019,86 @@ document.addEventListener('DOMContentLoaded', () => {
     setPlayState(false);
     const track = engine.selectTrackById(card.dataset.trackId);
     if (track) {
-      loadTrackMeta(track, false);
+      loadTrackMeta(track, Boolean(track.youtubeVideoId));
       setPlayState(true); // start for all track types — vinyl spins, YT plays audio
-      showToast(`Now playing: ${track.title}`);
+      showToast(track.youtubeVideoId ? `Loading YouTube: ${track.title}` : `Now playing: ${track.title}`);
     }
   });
 
   let isAddingTracks = false;
+  let pendingLocalFiles = [];
   addTrackBtn.addEventListener('click', (e) => {
     if (isAddingTracks) e.preventDefault();
   });
 
-  trackFileInput.addEventListener('change', async () => {
+  function getDefaultSelectedCategory() {
+    const activePill = document.querySelector('.cat-pill.active');
+    const activeCat = activePill?.dataset.category;
+    if (activeCat && activeCat !== 'all' && activeCat !== 'new') {
+      return activePill.textContent || activeCat;
+    }
+    return 'Classic';
+  }
+
+  function setupCategorySelect(selectEl, customInputEl) {
+    if (!selectEl || !customInputEl) return;
+    selectEl.addEventListener('change', () => {
+      const isCustom = selectEl.value === '__custom__';
+      customInputEl.classList.toggle('hidden', !isCustom);
+      customInputEl.required = isCustom;
+      if (isCustom) customInputEl.focus();
+    });
+  }
+
+  function resetCategorySelect(selectEl, customInputEl, defaultLabel) {
+    if (!selectEl || !customInputEl) return;
+    selectEl.value = defaultLabel;
+    customInputEl.value = '';
+    customInputEl.classList.add('hidden');
+    customInputEl.required = false;
+  }
+
+  function resolveSelectedCategory(selectEl, customInputEl) {
+    if (selectEl && selectEl.value === '__custom__') {
+      return (customInputEl?.value || '').trim() || 'Classic';
+    }
+    return selectEl ? selectEl.value : 'Classic';
+  }
+
+  setupCategorySelect(youtubeCategoryInput, youtubeCustomCategoryInput);
+  setupCategorySelect(localCategoryInput, localCustomCategoryInput);
+
+  trackFileInput.addEventListener('change', () => {
     const files = Array.from(trackFileInput.files || []);
     if (files.length === 0) return;
+
+    pendingLocalFiles = files;
+    if (localFilesSummary) {
+      localFilesSummary.textContent = files.length === 1
+        ? `Choose an existing category or create a new one for "${files[0].name}".`
+        : `Choose an existing category or create a new one for ${files.length} selected files.`;
+    }
+    resetCategorySelect(localCategoryInput, localCustomCategoryInput, getDefaultSelectedCategory());
+    localTrackCategoryDialog.showModal();
+  });
+
+  cancelLocalTrackBtn.addEventListener('click', () => {
+    pendingLocalFiles = [];
+    trackFileInput.value = '';
+    localTrackCategoryDialog.close();
+  });
+
+  localTrackCategoryForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (pendingLocalFiles.length === 0) {
+      localTrackCategoryDialog.close();
+      return;
+    }
+
+    const chosenCategory = resolveSelectedCategory(localCategoryInput, localCustomCategoryInput);
+    const filesToAdd = [...pendingLocalFiles];
+    pendingLocalFiles = [];
+    localTrackCategoryDialog.close();
 
     isAddingTracks = true;
     addTrackBtn.setAttribute('aria-disabled', 'true');
@@ -706,9 +1106,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let failedCount = 0;
 
     try {
-      for (const file of files) {
+      for (const file of filesToAdd) {
         try {
-          const track = await engine.addLocalTrack(file);
+          const track = await engine.addLocalTrack(file, chosenCategory);
           addSavedTrackCard(track);
           addedCount++;
         } catch (error) {
@@ -725,11 +1125,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (failedCount > 0) {
       showToast(`${addedCount} song(s) added; ${failedCount} could not be added.`);
     } else {
-      showToast(`${addedCount} song(s) added and saved in this browser.`);
+      showToast(`${addedCount} song(s) added to ${engine.getCategoryLabel(chosenCategory)}.`);
     }
   });
 
   addYoutubeTrackBtn.addEventListener('click', () => {
+    resetCategorySelect(youtubeCategoryInput, youtubeCustomCategoryInput, getDefaultSelectedCategory());
     youtubeTrackDialog.showModal();
     youtubeUrlInput.focus();
   });
@@ -742,15 +1143,17 @@ document.addEventListener('DOMContentLoaded', () => {
     submitButton.disabled = true;
 
     try {
+      const chosenCategory = resolveSelectedCategory(youtubeCategoryInput, youtubeCustomCategoryInput);
       const track = await engine.addYoutubeTrack(
         youtubeUrlInput.value,
         youtubeTitleInput.value,
-        youtubeArtistInput.value
+        youtubeArtistInput.value,
+        chosenCategory
       );
       addSavedTrackCard(track);
       youtubeTrackDialog.close();
       youtubeTrackForm.reset();
-      showToast('YouTube link saved. Internet is required to play it.');
+      showToast(`YouTube link saved to ${engine.getCategoryLabel(chosenCategory)}.`);
     } catch (error) {
       console.error('Could not save YouTube link:', error);
       showToast(error.message || 'Could not save this YouTube link.');
@@ -759,20 +1162,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Favorite Playlists
-  playlistRows.forEach((row) => {
-    row.addEventListener('click', () => {
-      const name = row.querySelector('.playlist-name')?.textContent || 'Playlist';
-      showToast(`Loading: ${name} (32 tracks)`);
-      // Start track
-      setPlayState(false);
-      const track = engine.selectTrackById('the-suffering');
-      if (track) {
-        loadTrackMeta(track);
-        setPlayState(true);
-      }
+  // Favorite Playlists (synced with favorited songs)
+  function renderFavoritePlaylists() {
+    if (!playlistList || !favoritePlaylistCount) return;
+
+    const favTracks = engine.tracks.filter(track => favoriteTrackIds.has(track.id));
+    favoritePlaylistCount.textContent = `(${favTracks.length})`;
+    playlistList.innerHTML = '';
+
+    if (favTracks.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'playlist-empty';
+      emptyEl.textContent = 'No favorite songs yet. Click the ♥ button on any song card.';
+      playlistList.appendChild(emptyEl);
+      return;
+    }
+
+    favTracks.forEach(track => {
+      const row = document.createElement('div');
+      row.className = 'playlist-row';
+      row.dataset.trackId = track.id;
+      row.innerHTML = `
+        <div class="playlist-thumb">
+          <div class="avatar-silhouette"></div>
+        </div>
+        <div class="playlist-meta">
+          <h4 class="playlist-name"></h4>
+          <p class="playlist-count-label"></p>
+        </div>
+        <button class="playlist-play-btn" type="button" title="Play ${track.title}" aria-label="Play ${track.title}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"></polygon>
+          </svg>
+        </button>
+      `;
+      row.querySelector('.playlist-name').textContent = track.title;
+      row.querySelector('.playlist-count-label').textContent = track.artist;
+
+      row.addEventListener('click', () => {
+        setPlayState(false);
+        const selected = engine.selectTrackById(track.id);
+        if (selected) {
+          loadTrackMeta(selected, Boolean(selected.youtubeVideoId));
+          setPlayState(true);
+          showToast(selected.youtubeVideoId ? `Loading YouTube: ${selected.title}` : `Now playing: ${selected.title}`);
+        }
+      });
+
+      playlistList.appendChild(row);
     });
-  });
+  }
 
   // Search input filtering
   searchInput.addEventListener('input', (e) => {
@@ -785,12 +1225,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const match = title.includes(query) || artist.includes(query);
       card.style.display = match ? 'flex' : 'none';
     });
+    updateEmptyFilterState(
+      'No Matching Songs',
+      `No songs matched "${e.target.value.trim()}".`
+    );
   });
 
   clearSearchBtn.addEventListener('click', () => {
     searchInput.value = '';
     clearSearchBtn.classList.add('hidden');
-    getAlbumCards().forEach(c => c.style.display = 'flex');
+    const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'all';
+    filterCardsByCategory(activeCategory);
   });
 
   // Sidebar navigation feedback
@@ -799,7 +1244,25 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       sideBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      showToast(`View: ${btn.getAttribute('title')}`);
+      activeSidebarTab = btn.dataset.tab || 'home';
+
+      if (activeSidebarTab === 'favorites') {
+        let favCount = 0;
+        getAlbumCards().forEach(card => {
+          const isFav = favoriteTrackIds.has(card.dataset.trackId);
+          card.style.display = isFav ? 'flex' : 'none';
+          if (isFav) favCount++;
+        });
+        updateEmptyFilterState(
+          'No Favorite Songs',
+          'Click the ♥ button on any song card to add it to Favorites.'
+        );
+        showToast(favCount > 0 ? `Favorites (${favCount})` : 'No favorite songs yet');
+      } else {
+        const activeCategory = document.querySelector('.cat-pill.active')?.dataset.category || 'all';
+        filterCardsByCategory(activeCategory);
+        showToast(`View: ${btn.getAttribute('title')}`);
+      }
     });
   });
 
@@ -834,17 +1297,28 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('Could not play this audio file. Check the file path and format.');
   };
 
+  function renderLibraryCards() {
+    albumCardsRow.innerHTML = '';
+    engine.tracks.forEach(addSavedTrackCard);
+
+    if (engine.tracks.length === 0) {
+      renderEmptyPlayerState();
+    } else {
+      const current = engine.getCurrentTrack() || engine.tracks[0];
+      loadTrackMeta(current, false);
+    }
+    updateLibraryEmptyState();
+    renderFavoritePlaylists();
+  }
+
   engine.loadLocalTracks()
-    .then(tracks => {
-      const availableTrackIds = new Set(engine.tracks.map(track => track.id));
-      getAlbumCards().forEach(card => {
-        if (!availableTrackIds.has(card.dataset.trackId)) card.remove();
-      });
-      tracks.forEach(addSavedTrackCard);
+    .then(() => {
+      renderLibraryCards();
     })
     .catch(error => {
       console.error('Could not restore saved local tracks:', error);
       showToast('Could not load saved songs. Check this browser’s storage settings.');
+      renderLibraryCards();
     });
 
   generateWaveform();
