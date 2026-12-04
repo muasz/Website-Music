@@ -70,6 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const youtubeArtistInput = document.getElementById('youtubeArtistInput');
   const youtubeCategoryInput = document.getElementById('youtubeCategoryInput');
   const youtubeCustomCategoryInput = document.getElementById('youtubeCustomCategoryInput');
+  const youtubeAutoFillStatus = document.getElementById('youtubeAutoFillStatus');
   const cancelYoutubeTrackBtn = document.getElementById('cancelYoutubeTrackBtn');
   const localTrackCategoryDialog = document.getElementById('localTrackCategoryDialog');
   const localTrackCategoryForm = document.getElementById('localTrackCategoryForm');
@@ -1129,7 +1130,172 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  function extractYoutubeVideoId(urlValue) {
+    try {
+      const url = new URL(urlValue.trim());
+      const hostname = url.hostname.toLowerCase().replace(/^www\./, '');
+      const supportedHosts = new Set(['youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
+      if (!supportedHosts.has(hostname)) return null;
+      const pathMatch = url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/);
+      const videoId = hostname === 'youtu.be'
+        ? url.pathname.slice(1).split('/')[0]
+        : (url.searchParams.get('v') || (pathMatch && pathMatch[1]));
+      return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function cleanYoutubeTitle(text) {
+    return String(text || '')
+      .replace(/\s*[\(\[](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyrics?|audio|mv|hd|4k|hq|live|remaster(?:ed)?(?:\s*\d{4})?)[\)\]]/gi, '')
+      .replace(/\s*\|\s*[^|]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function detectYoutubeCategory(rawTitle, authorName) {
+    const text = `${rawTitle || ''} ${authorName || ''}`.toLowerCase();
+    if (/\b(90s|90an|199\d|nirvana|oasis|radiohead|pearl jam|blur|smashing pumpkins)\b/.test(text)) {
+      return '90s';
+    }
+    if (/\b(instrumental|piano|guitar|acoustic|orchestra|ost|soundtrack|karaoke|lo-?fi|beats?|chillhop|jazz|symphony)\b/.test(text)) {
+      return 'Instrumental';
+    }
+    if (/\b(classic|oldies|retro|vintage|60s|70s|80s|elvis|beatles|queen|sinatra|beethoven|mozart|rock)\b/.test(text)) {
+      return 'Classic';
+    }
+    if (/\b(pop|k-?pop|taylor swift|dua lipa|weeknd|ariana|billie|bts|newjeans|blackpink|olivia rodrigo|bruno mars|ed sheeran)\b/.test(text)) {
+      return 'Modern pop';
+    }
+    return null;
+  }
+
+  function parseYoutubeMetadata(rawTitle, authorName) {
+    const cleanedAuthor = String(authorName || '')
+      .replace(/\s*-\s*Topic$/i, '')
+      .replace(/\s*VEVO$/i, '')
+      .trim();
+    const cleanedFull = cleanYoutubeTitle(rawTitle);
+    const dashMatch = cleanedFull.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+
+    let artist = cleanedAuthor;
+    let title = cleanedFull;
+    if (dashMatch) {
+      artist = dashMatch[1].trim();
+      title = cleanYoutubeTitle(dashMatch[2]);
+    }
+
+    const category = detectYoutubeCategory(rawTitle, authorName);
+    return { title, artist, category };
+  }
+
+  async function fetchYoutubeMetadata(videoUrl) {
+    const endpoints = [
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`,
+      `https://noembed.com/embed?url=${encodeURIComponent(videoUrl)}`
+    ];
+
+    for (const endpoint of endpoints) {
+      try {
+        const res = await fetch(endpoint);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && data.title) {
+          return parseYoutubeMetadata(data.title, data.author_name || '');
+        }
+      } catch {
+        // Try next endpoint
+      }
+    }
+    return null;
+  }
+
+  function setYoutubeAutoFillStatus(message) {
+    if (!youtubeAutoFillStatus) return;
+    if (!message) {
+      youtubeAutoFillStatus.textContent = '';
+      youtubeAutoFillStatus.classList.add('hidden');
+    } else {
+      youtubeAutoFillStatus.textContent = message;
+      youtubeAutoFillStatus.classList.remove('hidden');
+    }
+  }
+
+  let ytAutoFillTimer = null;
+  let lastFetchedVideoId = null;
+  let ytFetchSeq = 0;
+
+  [youtubeTitleInput, youtubeArtistInput, youtubeCategoryInput].forEach(el => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      el.dataset.manualEdit = 'true';
+    });
+    el.addEventListener('change', () => {
+      el.dataset.manualEdit = 'true';
+    });
+  });
+
+  if (youtubeUrlInput) {
+    youtubeUrlInput.addEventListener('input', () => {
+      const urlVal = youtubeUrlInput.value.trim();
+      const videoId = extractYoutubeVideoId(urlVal);
+      if (ytAutoFillTimer) clearTimeout(ytAutoFillTimer);
+
+      if (!videoId) {
+        lastFetchedVideoId = null;
+        setYoutubeAutoFillStatus('');
+        return;
+      }
+
+      if (videoId === lastFetchedVideoId) return;
+
+      setYoutubeAutoFillStatus('Fetching song info...');
+      const currentSeq = ++ytFetchSeq;
+
+      ytAutoFillTimer = setTimeout(async () => {
+        const meta = await fetchYoutubeMetadata(urlVal);
+        if (currentSeq !== ytFetchSeq) return;
+
+        if (!meta) {
+          setYoutubeAutoFillStatus('Could not auto-fetch info — please fill manually.');
+          return;
+        }
+
+        lastFetchedVideoId = videoId;
+        if (youtubeTitleInput && (!youtubeTitleInput.value.trim() || youtubeTitleInput.dataset.manualEdit !== 'true')) {
+          youtubeTitleInput.value = meta.title;
+        }
+        if (youtubeArtistInput && (!youtubeArtistInput.value.trim() || youtubeArtistInput.dataset.manualEdit !== 'true')) {
+          youtubeArtistInput.value = meta.artist;
+        }
+        if (meta.category && youtubeCategoryInput && youtubeCategoryInput.dataset.manualEdit !== 'true') {
+          const hasCat = Array.from(youtubeCategoryInput.options).some(opt => opt.value === meta.category);
+          if (hasCat) {
+            resetCategorySelect(youtubeCategoryInput, youtubeCustomCategoryInput, meta.category);
+          }
+        }
+        setYoutubeAutoFillStatus('Auto-filled title, artist & category.');
+      }, 280);
+    });
+  }
+
   addYoutubeTrackBtn.addEventListener('click', () => {
+    lastFetchedVideoId = null;
+    ytFetchSeq++;
+    if (youtubeTitleInput) {
+      youtubeTitleInput.value = '';
+      delete youtubeTitleInput.dataset.manualEdit;
+    }
+    if (youtubeArtistInput) {
+      youtubeArtistInput.value = '';
+      delete youtubeArtistInput.dataset.manualEdit;
+    }
+    if (youtubeCategoryInput) {
+      delete youtubeCategoryInput.dataset.manualEdit;
+    }
+    if (youtubeUrlInput) youtubeUrlInput.value = '';
+    setYoutubeAutoFillStatus('');
     resetCategorySelect(youtubeCategoryInput, youtubeCustomCategoryInput, getDefaultSelectedCategory());
     youtubeTrackDialog.showModal();
     youtubeUrlInput.focus();
@@ -1153,6 +1319,7 @@ document.addEventListener('DOMContentLoaded', () => {
       addSavedTrackCard(track);
       youtubeTrackDialog.close();
       youtubeTrackForm.reset();
+      setYoutubeAutoFillStatus('');
       showToast(`YouTube link saved to ${engine.getCategoryLabel(chosenCategory)}.`);
     } catch (error) {
       console.error('Could not save YouTube link:', error);

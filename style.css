@@ -787,7 +787,7 @@ body {
 .deck-controls-bottom {
   position: absolute;
   bottom: 16px;
-  right: 20px;
+  right: 34px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1774,6 +1774,13 @@ body {
   line-height: 1.5;
 }
 
+.youtube-track-form p.youtube-autofill-status {
+  margin-top: -2px;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: #121316;
+}
+
 .youtube-dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -1908,8 +1915,8 @@ body {
   }
 
   .deck-controls-bottom {
-    bottom: 12px;
-    right: 14px;
+    bottom: 14px;
+    right: 34px;
     gap: 8px;
   }
 
