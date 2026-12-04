@@ -1806,13 +1806,15 @@ body {
 @media (max-width: 1080px) {
   .content-grid {
     grid-template-columns: 1fr;
-    gap: 36px;
+    gap: 32px;
+    min-width: 0;
   }
   
   .player-column {
     max-width: 520px;
     margin: 0 auto;
     width: 100%;
+    min-width: 0;
   }
 
   .player-chassis {
@@ -1826,12 +1828,15 @@ body {
   }
 
   .player-chassis {
-    border-radius: 24px;
-    padding: 20px 16px;
+    border-radius: 22px;
+    padding: 18px 14px 22px 14px;
+    gap: 18px;
   }
 
   .main-body {
     flex-direction: column;
+    gap: 18px;
+    min-width: 0;
   }
 
   .sidebar-icons {
@@ -1844,6 +1849,7 @@ body {
 
   .top-nav {
     flex-wrap: wrap;
+    gap: 12px;
   }
 
   .search-container {
@@ -1854,33 +1860,170 @@ body {
   }
 
   .turntable-deck {
-    height: 320px;
+    height: 270px;
+    border-radius: 20px;
   }
 
   .platter-well {
-    width: 250px;
-    height: 250px;
-    top: 35px;
-    left: 15px;
+    width: 210px;
+    height: 210px;
+    top: 30px;
+    left: 12px;
+    padding: 6px;
+  }
+
+  .vinyl-center-label {
+    width: 70px;
+    height: 70px;
+  }
+
+  .label-code {
+    font-size: 6.5px;
+  }
+
+  .label-rpm {
+    font-size: 7px;
   }
 
   .tonearm-assembly {
-    right: 25px;
-    transform: scale(0.85);
+    right: 44px;
+    top: 10px;
+    transform: scale(0.72);
+    transform-origin: top right;
   }
 
-  .album-card {
-    flex-basis: clamp(125px, 42vw, 155px);
+  .pitch-slider-container {
+    top: 84px;
+    right: 12px;
+    height: 112px;
+  }
+
+  .pitch-track {
+    height: 98px;
+  }
+
+  .pitch-track input[type="range"] {
+    width: 98px;
+    top: 45px;
+  }
+
+  .deck-controls-bottom {
+    bottom: 12px;
+    right: 14px;
+    gap: 8px;
+  }
+
+  .title-wrap {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .track-title {
+    font-size: 19px;
+    max-width: 100%;
+  }
+
+  .comment-badge {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
+  .track-sub-info {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .waveform-container {
+    gap: 8px;
+  }
+
+  .waveform-bars {
+    min-width: 0;
+    gap: 1.5px;
+  }
+
+  .time-label {
+    font-size: 11px;
+    min-width: auto;
+  }
+
+  .playback-controls {
+    padding: 0 2px;
+  }
+
+  .audio-enhancements {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .volume-slider-wrap {
+    margin-left: auto;
+  }
+
+  .volume-slider-wrap input[type="range"] {
+    width: 68px;
   }
 
   .section-header {
+    flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
+    gap: 10px;
+    margin-top: 0;
+  }
+
+  .section-title {
+    font-size: 22px;
   }
 
   .track-add-actions {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+  }
+
+  .album-card {
+    flex-basis: clamp(135px, 44vw, 165px);
+  }
+
+  .card-quick-play,
+  .card-fav-btn {
+    opacity: 1;
+    transform: scale(1);
+    width: 30px;
+    height: 30px;
+    bottom: 8px;
+  }
+
+  .card-quick-play {
+    right: 8px;
+  }
+
+  .card-fav-btn {
+    left: 8px;
+  }
+
+  .card-remove-track {
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 390px) {
+  .platter-well {
+    width: 186px;
+    height: 186px;
+    top: 40px;
+    left: 10px;
+  }
+
+  .tonearm-assembly {
+    right: 38px;
+    transform: scale(0.64);
   }
 }
